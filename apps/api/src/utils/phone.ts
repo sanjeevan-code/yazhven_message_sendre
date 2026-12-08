@@ -1,11 +1,22 @@
 import { parsePhoneNumberWithError, type CountryCode } from "libphonenumber-js";
 
+export type PhoneCapability = "WHATSAPP_CAPABLE" | "LANDLINE";
+
 export interface PhoneValidationResult {
   phone: string;
   normalizedPhone?: string;
   valid: boolean;
   error?: string;
   countryCode?: string;
+  capability?: PhoneCapability;
+}
+
+export function classifyIndianPhoneCapability(normalizedPhone?: string): PhoneCapability | undefined {
+  if (!normalizedPhone) return undefined;
+  if (/^\+91[6-9]\d{9}$/.test(normalizedPhone)) {
+    return "WHATSAPP_CAPABLE";
+  }
+  return "LANDLINE";
 }
 
 /**
@@ -47,11 +58,13 @@ export function validateAndNormalizePhone(
   try {
     const phoneNumber = parsePhoneNumberWithError(targetPhone, defaultCountry);
     if (phoneNumber && phoneNumber.isValid()) {
+      const normalizedPhone = phoneNumber.format("E.164");
       return {
         phone: rawPhone,
-        normalizedPhone: phoneNumber.format("E.164"),
+        normalizedPhone,
         valid: true,
-        countryCode: phoneNumber.country
+        countryCode: phoneNumber.country,
+        capability: classifyIndianPhoneCapability(normalizedPhone)
       };
     }
   } catch {
@@ -60,10 +73,12 @@ export function validateAndNormalizePhone(
 
   const digitsOnly = trimmed.replace(/\D/g, "");
   if (digitsOnly.length >= 10 && digitsOnly.length <= 15) {
+    const normalizedPhone = digitsOnly.length === 10 ? `+91${digitsOnly}` : `+${digitsOnly}`;
     return {
       phone: rawPhone,
-      normalizedPhone: digitsOnly.length === 10 ? `+91${digitsOnly}` : `+${digitsOnly}`,
-      valid: true
+      normalizedPhone,
+      valid: true,
+      capability: classifyIndianPhoneCapability(normalizedPhone)
     };
   }
 
