@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { Send, AlertTriangle, Loader2, Pause, XCircle, CheckCircle2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -202,9 +201,13 @@ export function SendMessagesPage() {
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>WhatsApp is not connected. Connect your account before sending messages.</span>
           </div>
-          <Link to="/settings" className="font-medium underline hover:text-amber-950 shrink-0">
-            Go to Settings
-          </Link>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => window.dispatchEvent(new CustomEvent("leadflow:open-whatsapp-modal"))}
+          >
+            Link WhatsApp
+          </Button>
         </div>
       )}
 

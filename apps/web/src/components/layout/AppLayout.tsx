@@ -12,6 +12,7 @@ import {
   LogOut
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { WhatsAppLinkModal, type WhatsAppAccountStatus } from "@/components/WhatsAppLinkModal";
 import {
   api,
   clearAuthSession,
@@ -35,6 +36,39 @@ export function AppLayout() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [waAccount, setWaAccount] = useState<WhatsAppAccountStatus | null>(null);
+  const [waModalOpen, setWaModalOpen] = useState(false);
+
+  async function refreshWaStatus() {
+    try {
+      if (waAccount?.id) {
+        const res = await api.get(`/self-hosted-whatsapp/accounts/${waAccount.id}/status`);
+        const acc = res.data?.account ?? res.data;
+        if (acc?.id) {
+          setWaAccount(acc);
+          return;
+        }
+      }
+      const listRes = await api.get("/self-hosted-whatsapp/accounts");
+      const first = listRes.data?.accounts?.[0] ?? null;
+      setWaAccount(first);
+    } catch {
+      // ignore transient poll errors
+    }
+  }
+
+  useEffect(() => {
+    refreshWaStatus();
+    const timer = setInterval(refreshWaStatus, 5000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waAccount?.id]);
+
+  useEffect(() => {
+    const openWa = () => setWaModalOpen(true);
+    window.addEventListener("leadflow:open-whatsapp-modal", openWa);
+    return () => window.removeEventListener("leadflow:open-whatsapp-modal", openWa);
+  }, []);
 
   useEffect(() => {
     const handler = () => setShowLoginModal(true);
@@ -158,12 +192,52 @@ export function AppLayout() {
               Sign In
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setWaModalOpen(true)}
+            className={cn(
+              "w-full flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
+              waAccount?.status === "CONNECTED"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                : waAccount?.status === "QR_PENDING"
+                  ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  : "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100"
+            )}
+          >
+            <span className="flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  waAccount?.status === "CONNECTED"
+                    ? "bg-emerald-500"
+                    : waAccount?.status === "QR_PENDING"
+                      ? "bg-amber-500"
+                      : "bg-rose-500"
+                )}
+              />
+              WhatsApp
+            </span>
+            <span>
+              {waAccount?.status === "CONNECTED"
+                ? "Connected"
+                : waAccount?.status === "QR_PENDING"
+                  ? "Connecting"
+                  : "Not linked"}
+            </span>
+          </button>
           <div className="pt-1 border-t border-slate-200/70">
             <p className="font-medium text-slate-700">Public Data Sources</p>
             <p className="mt-0.5">OpenStreetMap, Overpass API &amp; CSV</p>
           </div>
         </div>
       </aside>
+
+      <WhatsAppLinkModal
+        open={waModalOpen}
+        onClose={() => setWaModalOpen(false)}
+        account={waAccount}
+        onRefresh={refreshWaStatus}
+      />
 
       {showLoginModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
