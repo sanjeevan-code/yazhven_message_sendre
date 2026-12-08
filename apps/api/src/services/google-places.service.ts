@@ -117,3 +117,68 @@ export async function discoverGooglePlacesBusinesses(
 
   return discovered;
 }
+
+const placesLookupCache = new Map<string, { phone?: string; website?: string }>();
+let dailyPlacesLookupDate = new Date().toISOString().slice(0, 10);
+let dailyPlacesLookupCount = 0;
+
+export async function enrichMissingBusinessContact(params: {
+  name: string;
+  location: string;
+  dailyLimit?: number;
+}): Promise<{
+  phone?: string;
+  website?: string;
+  phoneSource?: "google_places";
+  websiteSource?: "google_places";
+  skippedReason?: string;
+}> {
+  if (!isGooglePlacesConfigured()) {
+    return { skippedReason: "GOOGLE_PLACES_API_KEY_MISSING" };
+  }
+
+  const cacheKey = `${params.name.trim().toLowerCase()}|${params.location.trim().toLowerCase()}`;
+  const cached = placesLookupCache.get(cacheKey);
+  if (cached) {
+    return {
+      ...cached,
+      phoneSource: cached.phone ? "google_places" : undefined,
+      websiteSource: cached.website ? "google_places" : undefined
+    };
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (dailyPlacesLookupDate !== today) {
+    dailyPlacesLookupDate = today;
+    dailyPlacesLookupCount = 0;
+  }
+
+  const limit = params.dailyLimit ?? 100;
+  if (dailyPlacesLookupCount >= limit) {
+    return { skippedReason: "DAILY_SPEND_LIMIT_REACHED" };
+  }
+
+  dailyPlacesLookupCount += 1;
+  try {
+    const query = encodeURIComponent(`${params.name} ${params.location}`);
+    const url = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${query}&key=${env.GOOGLE_PLACES_API_KEY}`;
+    const res = await fetch(url);
+    if (!res.ok) return { skippedReason: `HTTP_${res.status}` };
+    const data = (await res.json()) as {
+      results?: Array<{ formatted_phone_number?: string; website?: string }>;
+    };
+    const first = data.results?.[0];
+    const result = {
+      phone: first?.formatted_phone_number,
+      website: first?.website
+    };
+    placesLookupCache.set(cacheKey, result);
+    return {
+      ...result,
+      phoneSource: result.phone ? "google_places" : undefined,
+      websiteSource: result.website ? "google_places" : undefined
+    };
+  } catch {
+    return { skippedReason: "LOOKUP_FAILED" };
+  }
+}
