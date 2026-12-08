@@ -562,45 +562,71 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
     data: { status: "SENDING" }
   });
 
-  const { provider } = await resolveWhatsAppProvider();
+  const connectedAccount = await prisma.selfHostedWhatsAppAccount.findFirst({
+    where: { status: "CONNECTED" },
+    orderBy: { lastConnectedAt: "desc" }
+  });
+
+  if (!connectedAccount) {
+    await prisma.message.create({
+      data: {
+        campaignLeadId: lead.id,
+        businessId: lead.businessId,
+        channel: "WHATSAPP",
+        recipientAddress: phone,
+        body: lead.renderedMessage,
+        status: "FAILED",
+        provider: "experimental-linked-device",
+        error: "WHATSAPP_NOT_CONNECTED"
+      }
+    });
+    await prisma.campaignLead.update({
+      where: { id: lead.id },
+      data: {
+        status: "FAILED",
+        error: "WHATSAPP_NOT_CONNECTED",
+        retryCount: { increment: 1 }
+      }
+    });
+    await prisma.campaign.update({
+      where: { id: lead.campaignId },
+      data: { failedCount: { increment: 1 } }
+    });
+    return;
+  }
+
   const media = lead.campaign.mediaAsset;
-  const result = await provider.sendMessage({
-    phone,
-    message: lead.renderedMessage,
-    mediaUrl: media?.url,
-    mediaType: media?.type === "DEMO_WEBSITE" ? undefined : media?.type,
-    fileName: media?.fileName ?? undefined
-  });
+  const mediaType =
+    media?.type === "IMAGE"
+      ? "image"
+      : media?.type === "VIDEO"
+        ? "video"
+        : media?.type === "DOCUMENT"
+          ? "document"
+          : "text";
 
-  await prisma.message.create({
-    data: {
-      campaignLeadId: lead.id,
-      businessId: lead.businessId,
-      channel: "WHATSAPP",
-      recipientAddress: phone,
-      body: lead.renderedMessage,
-      status: result.success ? "SENT" : "FAILED",
-      provider: result.provider,
-      providerMessageId: result.providerMessageId,
-      error: result.error?.message,
-      sentAt: result.success ? new Date() : null
+  await executeSelfHostedWaJob(
+    {
+      id: `campaign-${lead.id}`,
+      data: {
+        action: "send",
+        accountId: connectedAccount.id,
+        businessId: lead.businessId,
+        to: phone,
+        type: mediaType,
+        text: lead.renderedMessage,
+        mediaAssetId: media?.id,
+        campaignId: lead.campaignId,
+        campaignLeadId: lead.id,
+        idempotencyKey: `campaign-lead-${lead.id}`
+      },
+      moveToDelayed: async () => {}
+    } as unknown as Job<SelfHostedWaJobData>,
+    {
+      redis: connection as never,
+      adapter: selfHostedAdapter
     }
-  });
-
-  await prisma.campaignLead.update({
-    where: { id: lead.id },
-    data: {
-      status: result.success ? "SENT" : "FAILED",
-      sentAt: result.success ? new Date() : null,
-      error: result.error?.message ?? null,
-      retryCount: { increment: result.success ? 0 : 1 }
-    }
-  });
-
-  await prisma.campaign.update({
-    where: { id: lead.campaignId },
-    data: result.success ? { sentCount: { increment: 1 } } : { failedCount: { increment: 1 } }
-  });
+  );
 }
 
 // 7. Self-Hosted Experimental WhatsApp Worker (per-account sequential lock, idempotency, no retry on ambiguous timeout)
