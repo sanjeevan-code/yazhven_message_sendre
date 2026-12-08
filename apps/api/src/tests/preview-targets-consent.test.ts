@@ -17,12 +17,12 @@ describe("preview-targets and bulk consent", () => {
 
   it("counts businesses with valid phone and not suppressed even when whatsappOptIn is false, and returns breakdown", async () => {
     vi.spyOn(prisma.business, "findMany").mockResolvedValue([
-      { id: "b1", phone: "+15550001", whatsappOptIn: false },
+      { id: "b1", phone: "+919843296007", whatsappOptIn: false },
       { id: "b2", phone: null, whatsappOptIn: false },
-      { id: "b3", phone: "+15550003", whatsappOptIn: false }
+      { id: "b3", phone: "+919843296008", whatsappOptIn: false }
     ] as never);
     vi.spyOn(prisma.suppression, "findMany").mockResolvedValue([
-      { value: "+15550003" }
+      { value: "+919843296008" }
     ] as never);
 
     const app = Fastify();
@@ -41,6 +41,7 @@ describe("preview-targets and bulk consent", () => {
     expect(body.breakdown).toEqual({
       totalFound: 3,
       noPhone: 1,
+      landline: 0,
       suppressed: 1,
       optedOut: 0,
       filteredByScoreOrWebsite: 0
@@ -69,7 +70,7 @@ describe("preview-targets and bulk consent", () => {
 
   it("records bulk_confirm consent with user id when consentConfirmed is true", async () => {
     vi.spyOn(prisma.business, "findMany").mockResolvedValue([
-      { id: "b1", phone: "+15550001" }
+      { id: "b1", phone: "+919843296007" }
     ] as never);
     const updateManySpy = vi.spyOn(prisma.business, "updateMany").mockResolvedValue({ count: 1 } as never);
     vi.spyOn(prisma.campaign, "create").mockResolvedValue({ id: "camp-1" } as never);
