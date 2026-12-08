@@ -98,6 +98,13 @@ const EnvSchema = z.object({
       message: "USER_PASSWORD must be at least 12 characters and not the dev default in production"
     });
   }
+  if (data.WHATSAPP_MOCK_MODE) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["WHATSAPP_MOCK_MODE"],
+      message: "WHATSAPP_MOCK_MODE cannot be true in production"
+    });
+  }
 });
 
 export function validateEnv(rawEnv: Record<string, string | undefined>) {
