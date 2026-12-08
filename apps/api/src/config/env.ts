@@ -54,6 +54,7 @@ const EnvSchema = z.object({
     .transform((v) => v === "true"),
   EXPERIMENTAL_WA_QUEUE_DELAY_MS: z.coerce.number().int().min(500).max(30000).default(3000),
   GOOGLE_PLACES_API_KEY: z.string().optional(),
+  DAILY_PLACES_LIMIT: z.coerce.number().int().min(0).default(50),
   ENCRYPTION_KEY: z.string().default("leadflow-dev-encryption-key-32-chars-min"),
   UPLOAD_DIR: z.string().default("apps/api/uploads"),
   ADMIN_ACTION_TOKEN: z.string().optional(),

@@ -126,6 +126,7 @@ export async function enrichMissingBusinessContact(params: {
   name: string;
   location: string;
   dailyLimit?: number;
+  redis?: { incr: (k: string) => Promise<number>; expire: (k: string, s: number) => Promise<unknown> };
 }): Promise<{
   phone?: string;
   website?: string;
@@ -148,17 +149,27 @@ export async function enrichMissingBusinessContact(params: {
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  if (dailyPlacesLookupDate !== today) {
-    dailyPlacesLookupDate = today;
-    dailyPlacesLookupCount = 0;
-  }
+  const limit = params.dailyLimit ?? env.DAILY_PLACES_LIMIT ?? 50;
 
-  const limit = params.dailyLimit ?? 100;
-  if (dailyPlacesLookupCount >= limit) {
-    return { skippedReason: "DAILY_SPEND_LIMIT_REACHED" };
+  if (params.redis) {
+    const redisKey = `places:daily-count:${today}`;
+    const count = await params.redis.incr(redisKey);
+    if (count === 1) {
+      await params.redis.expire(redisKey, 86400);
+    }
+    if (count > limit) {
+      return { skippedReason: "DAILY_SPEND_LIMIT_REACHED" };
+    }
+  } else {
+    if (dailyPlacesLookupDate !== today) {
+      dailyPlacesLookupDate = today;
+      dailyPlacesLookupCount = 0;
+    }
+    if (dailyPlacesLookupCount >= limit) {
+      return { skippedReason: "DAILY_SPEND_LIMIT_REACHED" };
+    }
+    dailyPlacesLookupCount += 1;
   }
-
-  dailyPlacesLookupCount += 1;
   try {
     const query = encodeURIComponent(`${params.name} ${params.location}`);
     const url = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${query}&key=${env.GOOGLE_PLACES_API_KEY}`;

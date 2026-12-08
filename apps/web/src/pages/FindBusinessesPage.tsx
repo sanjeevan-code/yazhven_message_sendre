@@ -252,6 +252,7 @@ export function FindBusinessesPage() {
                 </span>
                 <span>Duplicates: <strong>{activeSearch.totalDuplicates ?? 0}</strong></span>
                 <span>Rejected: <strong>{activeSearch.totalRejected ?? 0}</strong></span>
+                <span>Phones added from Google: <strong>{businesses.filter((b) => (b as { phoneSource?: string }).phoneSource === "google_places").length}</strong></span>
               </div>
               <div className="text-[11px] text-slate-500">
                 Resolved area: <strong>{activeSearch.placeName}</strong> (geocoded bounding box)

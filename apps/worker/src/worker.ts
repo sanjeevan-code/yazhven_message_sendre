@@ -31,6 +31,7 @@ import {
 } from "@leadflow/api/services/overpass.service";
 import {
   discoverGooglePlacesBusinesses,
+  enrichMissingBusinessContact,
   isGooglePlacesConfigured
 } from "@leadflow/api/services/google-places.service";
 import {
@@ -208,6 +209,26 @@ async function processDiscoveryJob(job: Job<DiscoveryJobPayload>): Promise<void>
         totalWithoutWebsite += cleanedResult.withoutWebsiteCount;
 
         for (const businessId of cleanedResult.savedIds) {
+          const savedBiz = await prisma.business.findUnique({
+            where: { id: businessId },
+            select: { id: true, name: true, city: true, phone: true, website: true }
+          });
+          if (savedBiz && (!savedBiz.phone || !savedBiz.website)) {
+            const enriched = await enrichMissingBusinessContact({
+              name: savedBiz.name,
+              location: savedBiz.city || placeName,
+              redis: connection as never
+            });
+            if (enriched.phone || enriched.website) {
+              await prisma.business.update({
+                where: { id: savedBiz.id },
+                data: {
+                  phone: savedBiz.phone || enriched.phone || null,
+                  website: savedBiz.website || enriched.website || null
+                }
+              });
+            }
+          }
           await enrichmentQueue.add(
             "enrich-business",
             { businessId, searchId },
