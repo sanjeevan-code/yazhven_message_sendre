@@ -269,7 +269,7 @@ export function TemplatesPage() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-slate-900">{t.name}</span>
-                      <Badge variant="outline">{t.language || "en"}</Badge>
+                      <Badge variant="secondary">{t.language || "en"}</Badge>
                       {t.mediaAsset && <Badge variant="secondary">{t.mediaAsset.fileName}</Badge>}
                     </div>
                     <p className="text-xs text-slate-600 whitespace-pre-wrap">{t.body}</p>

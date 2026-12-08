@@ -318,7 +318,7 @@ export function FindBusinessesPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline">{b.category || "Uncategorized"}</Badge>
+                    <Badge variant="secondary">{b.category || "Uncategorized"}</Badge>
                     <Badge variant={b.leadScore && b.leadScore >= 70 ? "default" : "secondary"}>
                       Score: {b.leadScore ?? 0}
                     </Badge>
