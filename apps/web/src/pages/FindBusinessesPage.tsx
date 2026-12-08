@@ -243,10 +243,18 @@ export function FindBusinessesPage() {
                 />
               </div>
               <div className="flex flex-wrap gap-4 text-xs text-slate-600 pt-1">
-                <span>Found: <strong>{activeSearch.totalFound ?? 0}</strong></span>
-                <span>Valid: <strong>{activeSearch.totalValid ?? 0}</strong></span>
+                <span>
+                  Funnel: <strong>Found {activeSearch.totalFound ?? 0}</strong> &rarr;{" "}
+                  <strong>{activeSearch.totalValid ?? 0} valid</strong> &rarr;{" "}
+                  <strong>
+                    {businesses.filter((b) => b.phone && /^\+?91[6-9]\d{9}$/.test(b.phone.replace(/\D/g, "").replace(/^91/, "+91"))).length} with mobile numbers
+                  </strong>
+                </span>
                 <span>Duplicates: <strong>{activeSearch.totalDuplicates ?? 0}</strong></span>
                 <span>Rejected: <strong>{activeSearch.totalRejected ?? 0}</strong></span>
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Resolved area: <strong>{activeSearch.placeName}</strong> (geocoded bounding box)
               </div>
               {activeSearch.errorMessage && (
                 <div className="text-xs text-rose-600 pt-1">{activeSearch.errorMessage}</div>
