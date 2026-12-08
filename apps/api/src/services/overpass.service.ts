@@ -66,18 +66,23 @@ export type OverpassCategoryGroup = (typeof OVERPASS_CATEGORY_GROUPS)[number];
 function buildGroupFilter(group: OverpassCategoryGroup, boxStr: string): string {
   switch (group) {
     case "shop":
-      return `nw["shop"]["name"](${boxStr});`;
+      return `nwr["shop"]["name"](${boxStr});`;
     case "amenity":
-      return `nw["amenity"~"restaurant|cafe|fast_food|bakery|pharmacy|clinic|hospital|dentist|doctors|veterinary|bank|car_wash|car_repair|fuel|beauty_salon|hairdresser|gym|fitness_centre|school|college|hotel|guest_house|marketplace"](${boxStr});`;
+      return `nwr["amenity"~"restaurant|cafe|fast_food|bakery|pharmacy|clinic|hospital|dentist|doctors|veterinary|bank|car_wash|car_repair|fuel|beauty_salon|hairdresser|spa|gym|fitness_centre|school|college|hotel|guest_house|marketplace|optician|tailor"](${boxStr});`;
     case "office":
-      return `nw["office"]["name"](${boxStr});`;
+      return `nwr["office"]["name"](${boxStr});`;
     case "craft":
-      return `nw["craft"]["name"](${boxStr});`;
+      return `nwr["craft"]["name"](${boxStr});`;
     case "tourism":
-      return `nw["tourism"~"hotel|guest_house|hostel|motel|resort|travel_agent"]["name"](${boxStr});`;
+      return `nwr["tourism"~"hotel|guest_house|hostel|motel|resort|travel_agent"]["name"](${boxStr});`;
     case "healthcare":
-      return `nw["healthcare"]["name"](${boxStr});`;
+      return `nwr["healthcare"]["name"](${boxStr});`;
   }
+}
+
+export function extractOverpassPhone(tags?: Record<string, string>): string | undefined {
+  if (!tags) return undefined;
+  return tags.phone || tags["contact:phone"] || tags["contact:mobile"] || tags.mobile;
 }
 
 async function querySingleTile(
