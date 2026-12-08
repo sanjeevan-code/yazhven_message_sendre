@@ -1,35 +1,32 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { DashboardPage } from "@/pages/DashboardPage";
-import { LeadDiscoveryPage } from "@/pages/LeadDiscoveryPage";
-import { AllBusinessesPage } from "@/pages/AllBusinessesPage";
-import { BusinessDetailsPage } from "@/pages/BusinessDetailsPage";
-import { BusinessCategoriesPage } from "@/pages/BusinessCategoriesPage";
-import { SearchHistoryPage } from "@/pages/SearchHistoryPage";
+import { FindBusinessesPage } from "@/pages/FindBusinessesPage";
+import { SendMessagesPage } from "@/pages/SendMessagesPage";
+import { TemplatesPage } from "@/pages/TemplatesPage";
 import { SettingsPage } from "@/pages/SettingsPage";
-import { CampaignsPage } from "@/pages/CampaignsPage";
-import { MessageTemplatesPage } from "@/pages/MessageTemplatesPage";
-import { MediaLibraryPage } from "@/pages/MediaLibraryPage";
-import { WhatsAppSettingsPage } from "@/pages/WhatsAppSettingsPage";
-import { SelfHostedWhatsAppPage } from "@/pages/SelfHostedWhatsAppPage";
+import { BusinessDetailsPage } from "@/pages/BusinessDetailsPage";
 
 export function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/discovery" element={<LeadDiscoveryPage />} />
-          <Route path="/businesses" element={<AllBusinessesPage />} />
-          <Route path="/businesses/:id" element={<BusinessDetailsPage />} />
-          <Route path="/categories" element={<BusinessCategoriesPage />} />
-          <Route path="/campaigns" element={<CampaignsPage />} />
-          <Route path="/templates" element={<MessageTemplatesPage />} />
-          <Route path="/media" element={<MediaLibraryPage />} />
-          <Route path="/whatsapp-messaging" element={<SelfHostedWhatsAppPage />} />
-          <Route path="/whatsapp-settings" element={<WhatsAppSettingsPage />} />
-          <Route path="/history" element={<SearchHistoryPage />} />
+          <Route path="/" element={<FindBusinessesPage />} />
+          <Route path="/send-messages" element={<SendMessagesPage />} />
+          <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/businesses/:id" element={<BusinessDetailsPage />} />
+
+          {/* Redirects from old routes */}
+          <Route path="/discovery" element={<Navigate to="/" replace />} />
+          <Route path="/businesses" element={<Navigate to="/" replace />} />
+          <Route path="/categories" element={<Navigate to="/" replace />} />
+          <Route path="/history" element={<Navigate to="/" replace />} />
+          <Route path="/campaigns" element={<Navigate to="/send-messages" replace />} />
+          <Route path="/whatsapp-messaging" element={<Navigate to="/send-messages" replace />} />
+          <Route path="/media" element={<Navigate to="/templates" replace />} />
+          <Route path="/whatsapp-settings" element={<Navigate to="/settings" replace />} />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

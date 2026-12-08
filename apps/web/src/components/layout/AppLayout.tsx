@@ -1,20 +1,13 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
-  LayoutDashboard,
   Compass,
-  Building2,
-  Tags,
-  History,
   Settings,
   Menu,
   X,
   Radar,
   Send,
   FileText,
-  Image as ImageIcon,
-  MessageSquare,
-  Smartphone,
   LogIn,
   LogOut
 } from "lucide-react";
@@ -28,16 +21,9 @@ import {
 } from "@/lib/api";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/discovery", label: "Lead Discovery", icon: Compass },
-  { to: "/businesses", label: "All Businesses", icon: Building2 },
-  { to: "/categories", label: "Business Categories", icon: Tags },
-  { to: "/campaigns", label: "Campaigns", icon: Send },
-  { to: "/templates", label: "Message Templates", icon: FileText },
-  { to: "/media", label: "Media Library", icon: ImageIcon },
-  { to: "/whatsapp-messaging", label: "WhatsApp Messaging", icon: Smartphone },
-  { to: "/whatsapp-settings", label: "WhatsApp Cloud API", icon: MessageSquare },
-  { to: "/history", label: "Search History", icon: History },
+  { to: "/", label: "Find Businesses", icon: Compass, end: true },
+  { to: "/send-messages", label: "Send Messages", icon: Send },
+  { to: "/templates", label: "Templates", icon: FileText },
   { to: "/settings", label: "Settings", icon: Settings }
 ];
 
