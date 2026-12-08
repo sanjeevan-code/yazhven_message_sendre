@@ -1,0 +1,38 @@
+{
+  "name": "leadflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LeadFlow – Internal Lead Generation, Business Discovery and Outreach Automation Platform by Yazhven Technologies",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,api,worker -c cyan,green,yellow \"npm run dev -w @leadflow/web\" \"npm run dev -w @leadflow/api\" \"npm run dev -w @leadflow/worker\"",
+    "build": "npm run build -w @leadflow/shared && npm run build -w @leadflow/database && npm run build -w @leadflow/api && npm run build -w @leadflow/worker && npm run build -w @leadflow/web",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck -w @leadflow/shared && npm run typecheck -w @leadflow/database && npm run typecheck -w @leadflow/api && npm run typecheck -w @leadflow/worker && npm run typecheck -w @leadflow/web",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,css,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,css,yml,yaml}\"",
+    "db:generate": "npm run db:generate -w @leadflow/database",
+    "db:migrate": "npm run db:migrate -w @leadflow/database",
+    "db:push": "npm run db:push -w @leadflow/database",
+    "db:studio": "npm run db:studio -w @leadflow/database"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.22.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "rollup": "npm:@rollup/wasm-node@^4.70.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}

@@ -1,0 +1,826 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DiscoveryStatus {
+  PENDING
+  GEOCODING
+  DISCOVERING
+  CLEANING
+  DEDUPLICATING
+  SCORING
+  SAVING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum SourceType {
+  OPENSTREETMAP
+  OVERPASS
+  GOOGLE_PLACES
+  CSV_IMPORT
+}
+
+enum LeadPipelineStage {
+  NEW
+  ANALYZED
+  QUALIFIED
+  OUTREACH_PENDING_APPROVAL
+  CONTACTED
+  INTERESTED
+  FOLLOW_UP
+  PROPOSAL
+  REPLIED
+  DEMO_SHARED
+  CONVERTED
+  WON
+  LOST
+}
+
+enum OutreachChannel {
+  WHATSAPP
+  EMAIL
+}
+
+enum ApprovalStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum MessageStatus {
+  PENDING
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  CANCELLED
+}
+
+enum FollowUpStatus {
+  PENDING
+  SENT
+  COMPLETED
+  SKIPPED_REPLIED
+  SKIPPED_OPT_OUT
+  CANCELLED
+  FAILED
+}
+
+enum MediaAssetType {
+  DEMO_WEBSITE
+  POSTER
+  IMAGE
+  VIDEO
+  DOCUMENT
+}
+
+enum WhatsAppConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+}
+
+enum SelfHostedWAStatus {
+  DISCONNECTED
+  QR_PENDING
+  CONNECTED
+  UNLINKED
+  DISABLED
+}
+
+model User {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  name         String
+  role         String            @default("MEMBER")
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  teamMember   TeamMember?
+  searches     DiscoverySearch[]
+  campaigns    Campaign[]
+  crmActivities CRMActivity[]
+  activityLogs ActivityLog[]
+
+  @@index([email])
+}
+
+model TeamMember {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  title       String?
+  department  String?
+  isActive    Boolean  @default(true)
+  canApprove  Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedLeads Business[]
+
+  @@index([isActive])
+}
+
+model BusinessCategory {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  slug        String       @unique
+  description String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  businesses  Business[]
+  mediaAssets MediaAsset[]
+
+  @@index([slug])
+}
+
+model Business {
+  id               String            @id @default(cuid())
+  name             String
+  normalizedName   String
+  category         String
+  categoryId       String?
+  phone            String?
+  email            String?
+  website          String?
+  address          String?
+  city             String?
+  state            String?
+  country          String?
+  latitude         Float?
+  longitude        Float?
+  source           SourceType
+  sourceId         String
+  hasWebsite       Boolean           @default(false)
+  leadScore        Int               @default(0)
+  qualifiedLead    Boolean           @default(false)
+  websiteDetails   Json?
+  buyingSignals    Json?
+  aiAnalysis       Json?
+  pipelineStage    LeadPipelineStage @default(NEW)
+  assignedToId     String?
+  whatsappOptIn    Boolean           @default(false)
+  consentSource    String?
+  consentTimestamp DateTime?
+  consentEvidence  String?
+  consentRecordedBy String?
+  consentMethod    String?
+  emailOptIn       Boolean           @default(false)
+  dataQualityScore Int               @default(0)
+  cleaningStatus   CleaningStatus    @default(CLEAN_VALID)
+  validationErrors String[]          @default([])
+  cleanedAt        DateTime?
+  originalName     String?
+  originalAddress  String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  categoryRel      BusinessCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  assignedTo       TeamMember?       @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  contacts         BusinessContact[]
+  leadSources      LeadSource[]
+  results          DiscoveryResult[]
+  campaignLeads    CampaignLead[]
+  outreachDrafts   OutreachDraft[]
+  messages         Message[]
+  followUpTasks    FollowUpTask[]
+  crmActivities    CRMActivity[]
+  rawRecords            RawDiscoveryRecord[]
+  websiteAudits         WebsiteAudit[]
+  enrichmentJobs        LeadEnrichmentJob[]
+  enrichmentSuggestions LeadEnrichmentSuggestion[]
+
+  @@unique([source, sourceId])
+  @@index([normalizedName])
+  @@index([category])
+  @@index([city, state])
+  @@index([hasWebsite])
+  @@index([leadScore])
+  @@index([whatsappOptIn])
+  @@index([dataQualityScore])
+  @@index([cleaningStatus])
+  @@index([pipelineStage])
+  @@index([phone])
+}
+
+model BusinessContact {
+  id              String   @id @default(cuid())
+  businessId      String
+  name            String?
+  role            String?
+  phone           String?
+  normalizedPhone String?
+  email           String?
+  isPrimary       Boolean  @default(false)
+  source          String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([normalizedPhone])
+  @@index([email])
+}
+
+model LeadSource {
+  id         String     @id @default(cuid())
+  businessId String?
+  source     SourceType
+  sourceId   String
+  rawPayload Json
+  fetchedAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  business   Business?  @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@unique([source, sourceId])
+  @@index([businessId])
+  @@index([source])
+}
+
+model DiscoverySearch {
+  id                  String            @id @default(cuid())
+  userId              String?
+  placeName           String
+  normalizedPlace     String
+  displayName         String?
+  city                String?
+  state               String?
+  country             String?
+  latitude            Float?
+  longitude           Float?
+  boundingBox         Json?
+  status              DiscoveryStatus   @default(PENDING)
+  progress            Int               @default(0)
+  stageMessage        String?
+  totalFound          Int               @default(0)
+  newSaved            Int               @default(0)
+  duplicatesSkipped   Int               @default(0)
+  withoutWebsiteCount Int               @default(0)
+  errorMessage        String?
+  jobId               String?
+  cachedFromId        String?
+  createdAt           DateTime          @default(now())
+  completedAt         DateTime?
+  updatedAt           DateTime          @updatedAt
+
+  user                User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  jobs                DiscoveryJob[]
+  results             DiscoveryResult[]
+  rawRecords          RawDiscoveryRecord[]
+
+  @@index([normalizedPlace])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model DiscoveryJob {
+  id           String          @id @default(cuid())
+  searchId     String
+  connector    String
+  queueJobId   String?
+  status       DiscoveryStatus @default(PENDING)
+  progress     Int             @default(0)
+  recordsFound Int             @default(0)
+  errorMessage String?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  search       DiscoverySearch @relation(fields: [searchId], references: [id], onDelete: Cascade)
+
+  @@index([searchId])
+  @@index([status])
+}
+
+model DiscoveryResult {
+  id              String          @id @default(cuid())
+  searchId        String
+  businessId      String
+  isNewRecord     Boolean         @default(true)
+  matchedExisting Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+
+  search          DiscoverySearch @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  business        Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([searchId, businessId])
+  @@index([searchId])
+  @@index([businessId])
+}
+
+enum CleaningStatus {
+  CLEAN_VALID
+  VALID_INCOMPLETE
+  DUPLICATE
+  INVALID
+  NEEDS_REVIEW
+}
+
+model RawDiscoveryRecord {
+  id                  String           @id @default(cuid())
+  searchId            String?
+  businessId          String?
+  source              SourceType
+  sourceId            String
+  rawName             String
+  rawPhone            String?
+  rawEmail            String?
+  rawWebsite          String?
+  rawAddress          String?
+  rawPayload          Json
+  cleaningStatus      CleaningStatus   @default(CLEAN_VALID)
+  dataQualityScore    Int              @default(0)
+  validationErrors    String[]         @default([])
+  matchedBusinessId   String?
+  duplicateConfidence Float?
+  duplicateReason     String?
+  cleanedAt           DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  search              DiscoverySearch? @relation(fields: [searchId], references: [id], onDelete: SetNull)
+  business            Business?        @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@unique([source, sourceId])
+  @@index([searchId, cleaningStatus])
+  @@index([matchedBusinessId])
+}
+
+model MessageTemplate {
+  id           String          @id @default(cuid())
+  name         String          @unique
+  channel      OutreachChannel @default(WHATSAPP)
+  language     String          @default("en")
+  subject      String?
+  body         String
+  variables    String[]        @default([])
+  mediaAssetId String?
+  mediaCaption String?
+  isApproved   Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  mediaAsset   MediaAsset?     @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  campaigns    Campaign[]
+
+  @@index([channel, language])
+}
+
+model Campaign {
+  id                String            @id @default(cuid())
+  userId            String?
+  templateId        String?
+  mediaAssetId      String?
+  name              String
+  channel           OutreachChannel   @default(WHATSAPP)
+  templateBody      String
+  status            CampaignStatus    @default(DRAFT)
+  totalLeads        Int               @default(0)
+  approvedLeads     Int               @default(0)
+  sentCount         Int               @default(0)
+  deliveredCount    Int               @default(0)
+  readCount         Int               @default(0)
+  replyCount        Int               @default(0)
+  failedCount       Int               @default(0)
+  sendingRatePerMin Int               @default(20)
+  scheduledAt       DateTime?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  user              User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  template          MessageTemplate?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  mediaAsset        MediaAsset?       @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  leads             CampaignLead[]
+  followUps         FollowUpSequence[]
+
+  @@index([status])
+  @@index([channel])
+  @@index([scheduledAt])
+}
+
+model CampaignLead {
+  id              String          @id @default(cuid())
+  campaignId      String
+  businessId      String
+  channel         OutreachChannel @default(WHATSAPP)
+  renderedMessage String
+  aiPersonalized  Boolean         @default(false)
+  approvalStatus  ApprovalStatus  @default(PENDING_APPROVAL)
+  approvedAt      DateTime?
+  status          MessageStatus   @default(PENDING)
+  retryCount      Int             @default(0)
+  error           String?
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  readAt          DateTime?
+  repliedAt       DateTime?
+  replyText       String?
+  replyIntent     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  campaign        Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  business        Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  messages        Message[]
+
+  @@unique([campaignId, businessId])
+  @@index([campaignId, approvalStatus])
+  @@index([status])
+}
+
+model Message {
+  id                String          @id @default(cuid())
+  campaignLeadId    String?
+  businessId        String?
+  channel           OutreachChannel @default(WHATSAPP)
+  recipientAddress  String
+  subject           String?
+  body              String
+  status            MessageStatus   @default(PENDING)
+  provider          String
+  providerMessageId String?
+  idempotencyKey    String?         @unique
+  error             String?
+  sentAt            DateTime?
+  createdAt         DateTime        @default(now())
+
+  campaignLead      CampaignLead?   @relation(fields: [campaignLeadId], references: [id], onDelete: SetNull)
+  business          Business?       @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([campaignLeadId])
+  @@index([businessId])
+  @@index([status])
+}
+
+model FollowUpSequence {
+  id          String          @id @default(cuid())
+  campaignId  String
+  stepOrder   Int
+  delayHours  Int             @default(48)
+  channel     OutreachChannel @default(WHATSAPP)
+  template    String
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  campaign    Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tasks       FollowUpTask[]
+
+  @@unique([campaignId, stepOrder])
+}
+
+model FollowUpTask {
+  id           String            @id @default(cuid())
+  sequenceId   String?
+  businessId   String
+  title        String?
+  status       FollowUpStatus    @default(PENDING)
+  scheduledFor DateTime
+  executedAt   DateTime?
+  error        String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  sequence     FollowUpSequence? @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  business     Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
+  @@index([businessId])
+}
+
+model MediaAsset {
+  id              String            @id @default(cuid())
+  title           String
+  type            MediaAssetType
+  url             String
+  fileName        String?
+  mimeType        String?
+  sizeBytes       Int?
+  storageKey      String?
+  storageProvider String            @default("local")
+  description     String?
+  categoryId      String?
+  tags            String[]          @default([])
+  isActive        Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  category        BusinessCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  templates       MessageTemplate[]
+  campaigns       Campaign[]
+
+  @@index([type, isActive])
+}
+
+model WhatsAppConnection {
+  id                   String                   @id @default(cuid())
+  phoneNumberId        String                   @unique
+  wabaId               String
+  encryptedAccessToken String
+  webhookVerifyToken   String
+  displayPhoneNumber   String?
+  status               WhatsAppConnectionStatus @default(CONNECTED)
+  lastVerifiedAt       DateTime?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+}
+
+model SelfHostedWhatsAppAccount {
+  id                   String             @id @default(cuid())
+  userId               String?
+  label                String
+  status               SelfHostedWAStatus @default(DISCONNECTED)
+  encryptedSessionData String?
+  qrCodeText           String?
+  qrExpiresAt          DateTime?
+  deviceJid            String?
+  displayName          String?
+  lastConnectedAt      DateTime?
+  lastError            String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([userId, status])
+}
+
+model CRMActivity {
+  id          String   @id @default(cuid())
+  businessId  String
+  userId      String?
+  type        String
+  summary     String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+}
+
+model Suppression {
+  id        String          @id @default(cuid())
+  channel   OutreachChannel
+  value     String
+  reason    String?
+  createdAt DateTime        @default(now())
+
+  @@unique([channel, value])
+  @@index([value])
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  provider    String
+  eventType   String
+  payload     Json
+  processed   Boolean  @default(false)
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime @default(now())
+
+  @@index([provider, processed])
+  @@index([createdAt])
+}
+
+enum AIGenerationType {
+  LEAD_ANALYSIS
+  OUTREACH_MESSAGE
+  FOLLOWUP_MESSAGE
+  DEMO_RECOMMENDATION
+  LEAD_PRIORITIZATION
+}
+
+enum AIGenerationStatus {
+  SUCCESS
+  FAILED
+  RATE_LIMITED
+  TIMEOUT
+  DISABLED
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+enum OutreachDraftStatus {
+  PENDING_AI
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SENT
+}
+
+model OutreachDraft {
+  id                     String              @id @default(cuid())
+  businessId             String
+  channel                OutreachChannel     @default(WHATSAPP)
+  language               String              @default("English")
+  subject                String?
+  message                String
+  personalizationReasons String[]            @default([])
+  usedFacts              String[]            @default([])
+  status                 OutreachDraftStatus @default(PENDING_APPROVAL)
+  approvedBy             String?
+  approvedAt             DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  business               Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status])
+  @@index([status, createdAt])
+}
+
+model AIGenerationLog {
+  id               String             @id @default(cuid())
+  generationType   AIGenerationType
+  provider         String             @default("huggingface")
+  model            String
+  businessId       String?
+  userId           String?
+  status           AIGenerationStatus
+  promptTokens     Int?
+  completionTokens Int?
+  totalTokens      Int?
+  durationMs       Int?
+  errorCode        String?
+  errorMessage     String?
+  createdAt        DateTime           @default(now())
+
+  @@index([generationType, createdAt])
+  @@index([businessId])
+  @@index([status])
+}
+
+enum WebsiteAuditStatus {
+  PENDING
+  PROCESSING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum WebsiteAuditSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+model WebsiteAudit {
+  id                  String                       @id @default(cuid())
+  businessId          String
+  url                 String
+  status              WebsiteAuditStatus           @default(PENDING)
+  jobId               String?
+  overallScore        Int                          @default(0)
+  seoScore            Int                          @default(0)
+  performanceScore    Int                          @default(0)
+  mobileScore         Int                          @default(0)
+  accessibilityScore  Int                          @default(0)
+  conversionScore     Int                          @default(0)
+  scoreBreakdown      Json?
+  aiSummary           String?
+  aiOpportunityTier   String?
+  proposalDraft       String?
+  pagesAnalyzed       Int                          @default(0)
+  errorMessage        String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  business            Business                     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  issues              WebsiteAuditIssue[]
+  recommendations     WebsiteAuditRecommendation[]
+
+  @@index([businessId, createdAt])
+  @@index([status])
+}
+
+model WebsiteAuditIssue {
+  id              String               @id @default(cuid())
+  auditId         String
+  category        String
+  severity        WebsiteAuditSeverity
+  title           String
+  description     String
+  evidence        String?
+  affectedPage    String
+  recommendedFix  String
+  createdAt       DateTime             @default(now())
+
+  audit           WebsiteAudit         @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([auditId, severity])
+}
+
+model WebsiteAuditRecommendation {
+  id          String       @id @default(cuid())
+  auditId     String
+  title       String
+  description String
+  impact      String
+  effort      String
+  category    String
+  createdAt   DateTime     @default(now())
+
+  audit       WebsiteAudit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([auditId])
+}
+
+enum EnrichmentJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum EnrichmentSuggestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  AUTO_APPLIED
+}
+
+model LeadEnrichmentJob {
+  id             String                     @id @default(cuid())
+  businessId     String
+  status         EnrichmentJobStatus        @default(PENDING)
+  jobId          String?
+  missingFields  String[]                   @default([])
+  sourcesChecked String[]                   @default([])
+  errorMessage   String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  business       Business                   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  suggestions    LeadEnrichmentSuggestion[]
+
+  @@index([businessId, createdAt])
+  @@index([status])
+}
+
+model LeadEnrichmentSuggestion {
+  id             String                     @id @default(cuid())
+  jobId          String
+  businessId     String
+  fieldName      String
+  currentValue   String?
+  suggestedValue String
+  confidence     Int
+  sourceName     String
+  sourceUrl      String?
+  evidence       String?
+  status         EnrichmentSuggestionStatus @default(PENDING)
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime                   @default(now())
+
+  job            LeadEnrichmentJob          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  business       Business                   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status])
+  @@index([jobId])
+}

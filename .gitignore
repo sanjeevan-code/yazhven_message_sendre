@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Editor & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Prisma generated client
+packages/database/src/generated/
+
+# Docker volumes
+infrastructure/docker/data/
+
+# Session & auth folders
+.wwebjs_auth/
+.wwebjs_cache/
+sessions/
+session/
+auth/
+
+# Uploads & backups
+uploads/
+backups/

@@ -1,0 +1,329 @@
+import type { FastifyInstance } from "fastify";
+import { prisma, type Prisma } from "@leadflow/database";
+import { z } from "zod";
+import { campaignSendQueue } from "../lib/queue.js";
+import { renderTemplate } from "../utils/template.js";
+import { AppError } from "../lib/error-handler.js";
+import { requireAuth } from "../services/auth.service.js";
+
+const TargetFilterSchema = z.object({
+  mode: z
+    .enum(["all", "without_website", "categories", "locations", "manual"])
+    .default("without_website"),
+  categories: z.array(z.string()).optional(),
+  cities: z.array(z.string()).optional(),
+  businessIds: z.array(z.string()).optional()
+});
+
+const CreateCampaignSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  channel: z.enum(["WHATSAPP", "EMAIL"]).default("WHATSAPP"),
+  templateId: z.string().optional(),
+  mediaAssetId: z.string().optional().nullable(),
+  templateBody: z.string().trim().min(5),
+  businessIds: z.array(z.string()).min(1).max(500),
+  sendingRatePerMin: z.coerce.number().int().min(1).max(120).default(20),
+  scheduledAt: z.string().datetime().optional()
+});
+
+function buildTargetWhere(filter: z.infer<typeof TargetFilterSchema>): Prisma.BusinessWhereInput {
+  const where: Prisma.BusinessWhereInput = {};
+  if (filter.mode === "without_website") {
+    where.hasWebsite = false;
+  } else if (filter.mode === "categories" && filter.categories?.length) {
+    where.category = { in: filter.categories };
+  } else if (filter.mode === "locations" && filter.cities?.length) {
+    where.city = { in: filter.cities };
+  } else if (filter.mode === "manual" && filter.businessIds?.length) {
+    where.id = { in: filter.businessIds };
+  }
+  return where;
+}
+
+export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook("preHandler", requireAuth);
+
+  app.get("/campaigns/analytics/summary", async (_request, reply) => {
+    const [campaignsAgg, totalLeads, interestedCount, optOutCount] = await Promise.all([
+      prisma.campaign.aggregate({
+        _count: { id: true },
+        _sum: {
+          totalLeads: true,
+          sentCount: true,
+          deliveredCount: true,
+          readCount: true,
+          failedCount: true,
+          replyCount: true
+        }
+      }),
+      prisma.campaignLead.count(),
+      prisma.campaignLead.count({ where: { replyIntent: "INTERESTED" } }),
+      prisma.suppression.count({ where: { channel: "WHATSAPP" } })
+    ]);
+
+    return reply.status(200).send({
+      totalCampaigns: campaignsAgg._count.id,
+      totalRecipients: campaignsAgg._sum.totalLeads ?? totalLeads,
+      messagesSent: campaignsAgg._sum.sentCount ?? 0,
+      deliveredMessages: campaignsAgg._sum.deliveredCount ?? 0,
+      readMessages: campaignsAgg._sum.readCount ?? 0,
+      failedMessages: campaignsAgg._sum.failedCount ?? 0,
+      repliesReceived: campaignsAgg._sum.replyCount ?? 0,
+      interestedLeads: interestedCount,
+      optOuts: optOutCount
+    });
+  });
+
+  app.post("/campaigns/preview-targets", async (request, reply) => {
+    const filter = TargetFilterSchema.parse(request.body);
+    const where = buildTargetWhere(filter);
+
+    const [businesses, suppressions] = await Promise.all([
+      prisma.business.findMany({
+        where,
+        orderBy: [{ leadScore: "desc" }, { createdAt: "desc" }],
+        take: 200
+      }),
+      prisma.suppression.findMany({ where: { channel: "WHATSAPP" } })
+    ]);
+
+    const suppressedSet = new Set(suppressions.map((s) => s.value));
+    const items = businesses.map((b) => {
+      const hasPhone = Boolean(b.phone);
+      const suppressed = Boolean(b.phone && suppressedSet.has(b.phone));
+      const eligible = hasPhone && b.whatsappOptIn && !suppressed;
+      return {
+        ...b,
+        hasPhone,
+        suppressed,
+        eligible,
+        ineligibleReason: !hasPhone
+          ? "Missing phone number"
+          : suppressed
+            ? "On suppression / opt-out list"
+            : !b.whatsappOptIn
+              ? "Missing WhatsApp opt-in consent"
+              : null
+      };
+    });
+
+    return reply.status(200).send({
+      items,
+      total: items.length,
+      eligibleCount: items.filter((i) => i.eligible).length
+    });
+  });
+
+  app.get("/campaigns", async (_request, reply) => {
+    const campaigns = await prisma.campaign.findMany({
+      include: {
+        mediaAsset: { select: { id: true, title: true, type: true, url: true } }
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50
+    });
+    return reply.status(200).send({ campaigns });
+  });
+
+  app.get("/campaigns/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const campaign = await prisma.campaign.findUnique({
+      where: { id },
+      include: {
+        mediaAsset: true,
+        leads: {
+          include: {
+            business: {
+              select: {
+                id: true,
+                name: true,
+                category: true,
+                city: true,
+                phone: true,
+                whatsappOptIn: true
+              }
+            }
+          },
+          orderBy: { createdAt: "desc" }
+        }
+      }
+    });
+
+    if (!campaign) {
+      throw new AppError("Campaign not found", 404, "NOT_FOUND");
+    }
+
+    return reply.status(200).send({ campaign });
+  });
+
+  app.post("/campaigns", async (request, reply) => {
+    const input = CreateCampaignSchema.parse(request.body);
+
+    const businesses = await prisma.business.findMany({
+      where: { id: { in: input.businessIds } }
+    });
+
+    if (businesses.length === 0) {
+      throw new AppError("No valid businesses found for campaign", 400, "NO_LEADS");
+    }
+
+    const campaign = await prisma.campaign.create({
+      data: {
+        name: input.name,
+        channel: input.channel,
+        templateId: input.templateId,
+        mediaAssetId: input.mediaAssetId || null,
+        templateBody: input.templateBody,
+        status: input.scheduledAt ? "SCHEDULED" : "DRAFT",
+        totalLeads: businesses.length,
+        sendingRatePerMin: input.sendingRatePerMin,
+        scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null
+      }
+    });
+
+    for (const biz of businesses) {
+      const rendered = renderTemplate(input.templateBody, {
+        name: biz.name,
+        business_name: biz.name,
+        category: biz.category,
+        city: biz.city ?? "",
+        state: biz.state ?? "",
+        website: biz.website ?? "No website",
+        services: "Website Design & Digital Growth"
+      });
+
+      await prisma.campaignLead.create({
+        data: {
+          campaignId: campaign.id,
+          businessId: biz.id,
+          channel: input.channel,
+          renderedMessage: rendered.rendered,
+          approvalStatus: "PENDING_APPROVAL",
+          status: "PENDING"
+        }
+      });
+    }
+
+    return reply.status(201).send({ campaign });
+  });
+
+  app.post("/campaigns/:id/approve-all", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const campaign = await prisma.campaign.findUnique({ where: { id } });
+    if (!campaign) {
+      throw new AppError("Campaign not found", 404, "NOT_FOUND");
+    }
+
+    const updated = await prisma.campaignLead.updateMany({
+      where: { campaignId: id, approvalStatus: "PENDING_APPROVAL" },
+      data: { approvalStatus: "APPROVED", approvedAt: new Date() }
+    });
+
+    await prisma.campaign.update({
+      where: { id },
+      data: { approvedLeads: { increment: updated.count } }
+    });
+
+    return reply.status(200).send({ approvedCount: updated.count });
+  });
+
+  app.post("/campaigns/:id/launch", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const campaign = await prisma.campaign.findUnique({
+      where: { id },
+      include: {
+        leads: {
+          where: {
+            approvalStatus: "APPROVED",
+            status: "PENDING"
+          }
+        }
+      }
+    });
+
+    if (!campaign) {
+      throw new AppError("Campaign not found", 404, "NOT_FOUND");
+    }
+
+    if (campaign.leads.length === 0) {
+      throw new AppError(
+        "No approved pending leads found. Explicit human approval is required before sending.",
+        400,
+        "APPROVAL_REQUIRED"
+      );
+    }
+
+    await prisma.campaign.update({
+      where: { id },
+      data: { status: "SENDING", startedAt: campaign.startedAt ?? new Date() }
+    });
+
+    const delayPerMsgMs = Math.max(500, Math.round(60000 / Math.max(1, campaign.sendingRatePerMin)));
+
+    for (let i = 0; i < campaign.leads.length; i += 1) {
+      const lead = campaign.leads[i];
+      await prisma.campaignLead.update({
+        where: { id: lead.id },
+        data: { status: "QUEUED" }
+      });
+
+      await campaignSendQueue.add(
+        "send-campaign-lead",
+        { campaignLeadId: lead.id },
+        {
+          jobId: `send-${lead.id}`,
+          delay: i * delayPerMsgMs
+        }
+      );
+    }
+
+    return reply.status(202).send({
+      launched: true,
+      queuedLeads: campaign.leads.length
+    });
+  });
+
+  app.post("/campaigns/:id/pause", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const updated = await prisma.campaign.update({
+      where: { id },
+      data: { status: "PAUSED" }
+    });
+    return reply.status(200).send({ campaign: updated });
+  });
+
+  app.post("/campaigns/:id/resume", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const updated = await prisma.campaign.update({
+      where: { id },
+      data: { status: "SENDING" }
+    });
+
+    const pendingApproved = await prisma.campaignLead.findMany({
+      where: { campaignId: id, approvalStatus: "APPROVED", status: { in: ["PENDING", "QUEUED"] } }
+    });
+
+    for (const lead of pendingApproved) {
+      await campaignSendQueue.add(
+        "send-campaign-lead",
+        { campaignLeadId: lead.id },
+        { jobId: `resume-${lead.id}-${Date.now()}` }
+      );
+    }
+
+    return reply.status(200).send({ campaign: updated, requeued: pendingApproved.length });
+  });
+
+  app.post("/campaigns/:id/cancel", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const updated = await prisma.campaign.update({
+      where: { id },
+      data: { status: "CANCELLED" }
+    });
+    await prisma.campaignLead.updateMany({
+      where: { campaignId: id, status: { in: ["PENDING", "QUEUED"] } },
+      data: { status: "CANCELLED" }
+    });
+    return reply.status(200).send({ campaign: updated });
+  });
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@leadflow/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc && node -e \"import('node:fs').then(fs => fs.cpSync('src/generated', 'dist/generated', { recursive: true }))\"",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "node scripts/run-prisma.mjs generate",
+    "db:migrate": "node scripts/run-prisma.mjs migrate dev",
+    "db:push": "node scripts/run-prisma.mjs db push",
+    "db:studio": "node scripts/run-prisma.mjs studio"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@leadflow/config": "*",
+    "prisma": "^6.5.0"
+  }
+}
