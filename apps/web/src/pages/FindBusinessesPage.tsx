@@ -68,7 +68,7 @@ export function FindBusinessesPage() {
   async function loadBusinesses() {
     setLoadingBusinesses(true);
     try {
-      const res = await api.get("/businesses", { params: { limit: 200, page: 1 } });
+      const res = await api.get("/businesses", { params: { limit: 100, page: 1 } });
       const rows = res.data?.businesses ?? res.data?.items ?? [];
       setBusinesses(Array.isArray(rows) ? rows : []);
     } catch (err: unknown) {
