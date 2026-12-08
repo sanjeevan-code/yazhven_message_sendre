@@ -5,6 +5,7 @@ import { campaignSendQueue } from "../lib/queue.js";
 import { renderTemplate } from "../utils/template.js";
 import { AppError } from "../lib/error-handler.js";
 import { requireAuth } from "../services/auth.service.js";
+import { classifyIndianPhoneCapability, validateAndNormalizePhone } from "../utils/phone.js";
 
 const TargetFilterSchema = z.object({
   mode: z
@@ -90,24 +91,31 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
 
     const suppressedSet = new Set(suppressions.map((s) => s.value));
     let noPhone = 0;
+    let landlineCount = 0;
     let suppressedCount = 0;
     const optedOutCount = 0;
     const items = businesses.map((b) => {
       const hasPhone = Boolean(b.phone && b.phone.trim().length > 0);
+      const norm = hasPhone && b.phone ? validateAndNormalizePhone(b.phone) : null;
+      const isWhatsappCapable = Boolean(norm?.valid && norm.capability === "WHATSAPP_CAPABLE");
       const suppressed = Boolean(b.phone && suppressedSet.has(b.phone));
       if (!hasPhone) noPhone += 1;
+      else if (!isWhatsappCapable) landlineCount += 1;
       else if (suppressed) suppressedCount += 1;
-      const eligible = hasPhone && !suppressed;
+      const eligible = hasPhone && isWhatsappCapable && !suppressed;
       return {
         ...b,
         hasPhone,
+        isWhatsappCapable,
         suppressed,
         eligible,
         ineligibleReason: !hasPhone
           ? "Missing phone number"
-          : suppressed
-            ? "On suppression / opt-out list"
-            : null
+          : !isWhatsappCapable
+            ? "Landline / non-mobile number"
+            : suppressed
+              ? "On suppression / opt-out list"
+              : null
       };
     });
 
@@ -118,6 +126,7 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
       breakdown: {
         totalFound: items.length,
         noPhone,
+        landline: landlineCount,
         suppressed: suppressedCount,
         optedOut: optedOutCount,
         filteredByScoreOrWebsite: 0
@@ -173,8 +182,13 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
       throw new AppError("Bulk consent confirmation checkbox must be ticked before sending", 400, "CONSENT_REQUIRED");
     }
 
-    const businesses = await prisma.business.findMany({
+    const rawBusinesses = await prisma.business.findMany({
       where: { id: { in: input.businessIds } }
+    });
+    const businesses = rawBusinesses.filter((b) => {
+      if (!b.phone) return false;
+      const norm = validateAndNormalizePhone(b.phone);
+      return norm.valid && norm.capability === "WHATSAPP_CAPABLE";
     });
 
     if (businesses.length === 0) {

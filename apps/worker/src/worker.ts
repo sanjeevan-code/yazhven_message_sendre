@@ -49,6 +49,7 @@ import {
   restoreConnectedWhatsAppAccounts,
   type SelfHostedWaJobData
 } from "@leadflow/api/services/messaging/whatsapp/self-hosted-processor";
+import { validateAndNormalizePhone } from "@leadflow/api/utils/phone";
 import { env } from "./config/env.js";
 
 const connection = new Redis(env.REDIS_URL, {
@@ -582,6 +583,15 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
     where: { id: lead.id },
     data: { status: "SENDING" }
   });
+
+  const phoneCheck = validateAndNormalizePhone(phone);
+  if (!phoneCheck.valid || phoneCheck.capability !== "WHATSAPP_CAPABLE") {
+    await prisma.campaignLead.update({
+      where: { id: lead.id },
+      data: { status: "SKIPPED", error: "NOT_WHATSAPP_CAPABLE" }
+    });
+    return;
+  }
 
   const connectedAccount = await prisma.selfHostedWhatsAppAccount.findFirst({
     where: { status: "CONNECTED" },

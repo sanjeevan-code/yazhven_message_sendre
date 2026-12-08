@@ -45,6 +45,7 @@ export function SendMessagesPage() {
   const [breakdown, setBreakdown] = useState<{
     totalFound: number;
     noPhone: number;
+    landline?: number;
     suppressed: number;
     optedOut: number;
     filteredByScoreOrWebsite: number;
@@ -281,7 +282,7 @@ export function SendMessagesPage() {
                   </span>
                   {eligibleCount === 0 && breakdown && (
                     <div className="text-xs text-slate-500">
-                      {breakdown.totalFound} found, {breakdown.noPhone} have no phone, {breakdown.suppressed} suppressed, {breakdown.optedOut} opted out, {breakdown.filteredByScoreOrWebsite} filtered by minimum score/website status.
+                      {breakdown.totalFound} found, {breakdown.noPhone} have no phone, {breakdown.landline ?? 0} landline, {breakdown.suppressed} suppressed, {breakdown.optedOut} opted out, {breakdown.filteredByScoreOrWebsite} filtered by minimum score/website status.
                     </div>
                   )}
                 </div>
