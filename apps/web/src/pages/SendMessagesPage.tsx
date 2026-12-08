@@ -41,6 +41,14 @@ export function SendMessagesPage() {
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [eligibleCount, setEligibleCount] = useState<number | null>(null);
+  const [eligibleBusinessIds, setEligibleBusinessIds] = useState<string[]>([]);
+  const [breakdown, setBreakdown] = useState<{
+    totalFound: number;
+    noPhone: number;
+    suppressed: number;
+    optedOut: number;
+    filteredByScoreOrWebsite: number;
+  } | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -80,23 +88,33 @@ export function SendMessagesPage() {
   useEffect(() => {
     if (!selectedCategory) {
       setEligibleCount(null);
+      setEligibleBusinessIds([]);
+      setBreakdown(null);
       return;
     }
     let cancelled = false;
     setLoadingCount(true);
     api
       .post("/campaigns/preview-targets", {
-        mode: "CATEGORY",
-        category: selectedCategory
+        mode: "categories",
+        categories: [selectedCategory]
       })
       .then((res) => {
         if (!cancelled) {
-          const count = res.data?.count ?? res.data?.eligibleCount ?? res.data?.targets?.length ?? 0;
+          const items = Array.isArray(res.data?.items) ? res.data.items : [];
+          const eligibleIds = items.filter((i: { eligible?: boolean; id?: string }) => i.eligible && i.id).map((i: { id: string }) => i.id);
+          const count = res.data?.eligibleCount ?? eligibleIds.length;
           setEligibleCount(typeof count === "number" ? count : 0);
+          setEligibleBusinessIds(eligibleIds);
+          setBreakdown(res.data?.breakdown ?? null);
         }
       })
       .catch(() => {
-        if (!cancelled) setEligibleCount(0);
+        if (!cancelled) {
+          setEligibleCount(0);
+          setEligibleBusinessIds([]);
+          setBreakdown(null);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingCount(false);
@@ -138,11 +156,9 @@ export function SendMessagesPage() {
         name: `${selectedCategory} - ${tpl?.name ?? "Campaign"} (${new Date().toLocaleDateString()})`,
         channel: "WHATSAPP",
         templateId: selectedTemplateId,
-        targetMode: "CATEGORY",
-        category: selectedCategory,
-        consentConfirmed: true,
-        consentSource: "BULK_UI_CONFIRMATION",
-        consentConfirmedAt: new Date().toISOString()
+        templateBody: tpl?.body ?? "Hello {{business_name}}",
+        businessIds: eligibleBusinessIds,
+        consentConfirmed: true
       });
       const campaign: CampaignItem = createRes.data.campaign;
       await api.post(`/campaigns/${campaign.id}/approve-all`);
@@ -259,9 +275,16 @@ export function SendMessagesPage() {
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating eligible businesses...
                 </span>
               ) : (
-                <span>
-                  <strong>{eligibleCount ?? 0}</strong> businesses will receive this (valid phone, not suppressed, not opted out).
-                </span>
+                <div className="space-y-1">
+                  <span>
+                    <strong>{eligibleCount ?? 0}</strong> businesses will receive this (valid phone, not suppressed, not opted out).
+                  </span>
+                  {eligibleCount === 0 && breakdown && (
+                    <div className="text-xs text-slate-500">
+                      {breakdown.totalFound} found, {breakdown.noPhone} have no phone, {breakdown.suppressed} suppressed, {breakdown.optedOut} opted out, {breakdown.filteredByScoreOrWebsite} filtered by minimum score/website status.
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}

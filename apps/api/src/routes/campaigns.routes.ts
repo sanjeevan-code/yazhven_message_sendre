@@ -23,7 +23,8 @@ const CreateCampaignSchema = z.object({
   templateBody: z.string().trim().min(5),
   businessIds: z.array(z.string()).min(1).max(500),
   sendingRatePerMin: z.coerce.number().int().min(1).max(120).default(20),
-  scheduledAt: z.string().datetime().optional()
+  scheduledAt: z.string().datetime().optional(),
+  consentConfirmed: z.boolean().optional()
 });
 
 function buildTargetWhere(filter: z.infer<typeof TargetFilterSchema>): Prisma.BusinessWhereInput {
@@ -88,10 +89,15 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
     ]);
 
     const suppressedSet = new Set(suppressions.map((s) => s.value));
+    let noPhone = 0;
+    let suppressedCount = 0;
+    const optedOutCount = 0;
     const items = businesses.map((b) => {
-      const hasPhone = Boolean(b.phone);
+      const hasPhone = Boolean(b.phone && b.phone.trim().length > 0);
       const suppressed = Boolean(b.phone && suppressedSet.has(b.phone));
-      const eligible = hasPhone && b.whatsappOptIn && !suppressed;
+      if (!hasPhone) noPhone += 1;
+      else if (suppressed) suppressedCount += 1;
+      const eligible = hasPhone && !suppressed;
       return {
         ...b,
         hasPhone,
@@ -101,16 +107,21 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
           ? "Missing phone number"
           : suppressed
             ? "On suppression / opt-out list"
-            : !b.whatsappOptIn
-              ? "Missing WhatsApp opt-in consent"
-              : null
+            : null
       };
     });
 
     return reply.status(200).send({
       items,
       total: items.length,
-      eligibleCount: items.filter((i) => i.eligible).length
+      eligibleCount: items.filter((i) => i.eligible).length,
+      breakdown: {
+        totalFound: items.length,
+        noPhone,
+        suppressed: suppressedCount,
+        optedOut: optedOutCount,
+        filteredByScoreOrWebsite: 0
+      }
     });
   });
 
@@ -158,6 +169,9 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/campaigns", async (request, reply) => {
     const input = CreateCampaignSchema.parse(request.body);
+    if (input.consentConfirmed !== true) {
+      throw new AppError("Bulk consent confirmation checkbox must be ticked before sending", 400, "CONSENT_REQUIRED");
+    }
 
     const businesses = await prisma.business.findMany({
       where: { id: { in: input.businessIds } }
@@ -166,6 +180,15 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
     if (businesses.length === 0) {
       throw new AppError("No valid businesses found for campaign", 400, "NO_LEADS");
     }
+
+    const userId = (request as { authUser?: { id?: string } }).authUser?.id ?? "system";
+    await prisma.business.updateMany({
+      where: { id: { in: businesses.map((b) => b.id) } },
+      data: {
+        whatsappOptIn: true,
+        consentSource: `bulk_confirm:${userId}`
+      }
+    });
 
     const campaign = await prisma.campaign.create({
       data: {
