@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { prisma } from "@leadflow/database";
-import { LocalMediaStorage } from "../services/storage/local-storage.service.js";
+import { LocalMediaStorage, mediaFileExists } from "../services/storage/local-storage.service.js";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { AppError } from "../lib/error-handler.js";
@@ -302,11 +302,90 @@ export async function createDatabaseBackup(): Promise<{
   await fs.writeFile(filePath, payload, "utf8");
   const stat = await fs.stat(filePath);
 
+  const uploadDir = new LocalMediaStorage().uploadDir;
+  const uploadsBackupDir = path.join(backupDir, `${backupId}-uploads`);
+  let uploadsCount = 0;
+  try {
+    const entries = await fs.readdir(uploadDir, { withFileTypes: true });
+    const files = entries.filter((e) => e.isFile());
+    if (files.length > 0) {
+      await fs.mkdir(uploadsBackupDir, { recursive: true });
+      for (const f of files) {
+        await fs.copyFile(path.join(uploadDir, f.name), path.join(uploadsBackupDir, f.name));
+        uploadsCount += 1;
+      }
+    }
+  } catch {
+    // Upload dir may not exist yet
+  }
+
   return {
     backupId,
     filename,
     sizeBytes: stat.size,
+    uploadsCount,
     createdAt
+  };
+}
+
+export async function restoreDatabaseBackup(backupId: string): Promise<{
+  restoredMediaCount: number;
+  missingMediaKeys: string[];
+}> {
+  const backupDir = path.resolve(process.cwd(), "apps/api/backups");
+  const filePath = path.join(backupDir, `leadflow-${backupId}.json`);
+  const raw = await fs.readFile(filePath, "utf8");
+  const parsed = JSON.parse(raw) as {
+    data?: { mediaAssets?: Array<{ id: string; title: string; type: "IMAGE" | "VIDEO" | "DOCUMENT"; url: string; storageKey?: string | null; fileName?: string | null; mimeType?: string | null; sizeBytes?: number | null }> };
+  };
+
+  const uploadDir = new LocalMediaStorage().uploadDir;
+  const uploadsBackupDir = path.join(backupDir, `${backupId}-uploads`);
+  await fs.mkdir(uploadDir, { recursive: true });
+  try {
+    const entries = await fs.readdir(uploadsBackupDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isFile()) {
+        await fs.copyFile(path.join(uploadsBackupDir, entry.name), path.join(uploadDir, entry.name));
+      }
+    }
+  } catch {
+    // No uploads in backup
+  }
+
+  const assets = parsed.data?.mediaAssets ?? [];
+  for (const a of assets) {
+    await prisma.mediaAsset.upsert({
+      where: { id: a.id },
+      update: {
+        title: a.title,
+        type: a.type,
+        url: a.url,
+        storageKey: a.storageKey ?? null,
+        fileName: a.fileName ?? null,
+        mimeType: a.mimeType ?? null,
+        sizeBytes: a.sizeBytes ?? null
+      },
+      create: {
+        id: a.id,
+        title: a.title,
+        type: a.type,
+        url: a.url,
+        storageKey: a.storageKey ?? null,
+        fileName: a.fileName ?? null,
+        mimeType: a.mimeType ?? null,
+        sizeBytes: a.sizeBytes ?? null
+      }
+    });
+  }
+
+  const missingMediaKeys = assets
+    .filter((a) => a.storageKey && !mediaFileExists(a.storageKey))
+    .map((a) => a.storageKey!);
+
+  return {
+    restoredMediaCount: assets.length,
+    missingMediaKeys
   };
 }
 
