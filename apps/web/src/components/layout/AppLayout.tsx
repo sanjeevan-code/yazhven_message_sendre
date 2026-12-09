@@ -39,6 +39,25 @@ export function AppLayout() {
   const [waAccount, setWaAccount] = useState<WhatsAppAccountStatus | null>(null);
   const [waModalOpen, setWaModalOpen] = useState(false);
 
+  async function refreshWaStatus(): Promise<boolean> {
+    if (!authUser) {
+      setWaAccount(null);
+      return false;
+    }
+    if (waAccount?.id) {
+      const res = await api.get(`/self-hosted-whatsapp/accounts/${waAccount.id}/status`);
+      const acc = res.data?.account ?? res.data;
+      if (acc?.id) {
+        setWaAccount(acc);
+        return true;
+      }
+    }
+    const listRes = await api.get("/self-hosted-whatsapp/accounts");
+    const first = listRes.data?.accounts?.[0] ?? null;
+    setWaAccount(first);
+    return true;
+  }
+
   useEffect(() => {
     if (!authUser) {
       setWaAccount(null);
@@ -53,20 +72,9 @@ export function AppLayout() {
       if (cancelled) return;
       let shouldContinue = true;
       try {
-        if (waAccount?.id) {
-          const res = await api.get(`/self-hosted-whatsapp/accounts/${waAccount.id}/status`);
-          const acc = res.data?.account ?? res.data;
-          if (!cancelled && acc?.id) {
-            setWaAccount(acc);
-            errorStreak = 0;
-          }
-        } else {
-          const listRes = await api.get("/self-hosted-whatsapp/accounts");
-          const first = listRes.data?.accounts?.[0] ?? null;
-          if (!cancelled) {
-            setWaAccount(first);
-            errorStreak = 0;
-          }
+        await refreshWaStatus();
+        if (!cancelled) {
+          errorStreak = 0;
         }
       } catch (err: unknown) {
         const status = (err as { response?: { status?: number } })?.response?.status;
