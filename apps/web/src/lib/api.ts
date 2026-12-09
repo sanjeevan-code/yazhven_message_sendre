@@ -63,6 +63,7 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error?.response?.status === 401) {
+      clearAuthSession();
       window.dispatchEvent(new CustomEvent("leadflow:auth-required"));
     }
     return Promise.reject(error);

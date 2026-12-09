@@ -39,30 +39,57 @@ export function AppLayout() {
   const [waAccount, setWaAccount] = useState<WhatsAppAccountStatus | null>(null);
   const [waModalOpen, setWaModalOpen] = useState(false);
 
-  async function refreshWaStatus() {
-    try {
-      if (waAccount?.id) {
-        const res = await api.get(`/self-hosted-whatsapp/accounts/${waAccount.id}/status`);
-        const acc = res.data?.account ?? res.data;
-        if (acc?.id) {
-          setWaAccount(acc);
-          return;
+  useEffect(() => {
+    if (!authUser) {
+      setWaAccount(null);
+      return;
+    }
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let errorStreak = 0;
+
+    async function poll() {
+      if (cancelled) return;
+      let shouldContinue = true;
+      try {
+        if (waAccount?.id) {
+          const res = await api.get(`/self-hosted-whatsapp/accounts/${waAccount.id}/status`);
+          const acc = res.data?.account ?? res.data;
+          if (!cancelled && acc?.id) {
+            setWaAccount(acc);
+            errorStreak = 0;
+          }
+        } else {
+          const listRes = await api.get("/self-hosted-whatsapp/accounts");
+          const first = listRes.data?.accounts?.[0] ?? null;
+          if (!cancelled) {
+            setWaAccount(first);
+            errorStreak = 0;
+          }
+        }
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401) {
+          shouldContinue = false;
+        } else {
+          errorStreak += 1;
         }
       }
-      const listRes = await api.get("/self-hosted-whatsapp/accounts");
-      const first = listRes.data?.accounts?.[0] ?? null;
-      setWaAccount(first);
-    } catch {
-      // ignore transient poll errors
-    }
-  }
 
-  useEffect(() => {
-    refreshWaStatus();
-    const timer = setInterval(refreshWaStatus, 5000);
-    return () => clearInterval(timer);
+      if (!cancelled && shouldContinue) {
+        const delayMs = Math.min(5000 * Math.pow(2, errorStreak), 30000);
+        timerId = setTimeout(poll, delayMs);
+      }
+    }
+
+    poll();
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waAccount?.id]);
+  }, [authUser, waAccount?.id]);
 
   useEffect(() => {
     const openWa = () => setWaModalOpen(true);
@@ -71,7 +98,12 @@ export function AppLayout() {
   }, []);
 
   useEffect(() => {
-    const handler = () => setShowLoginModal(true);
+    const handler = () => {
+      clearAuthSession();
+      setAuthUser(null);
+      setWaAccount(null);
+      setShowLoginModal(true);
+    };
     window.addEventListener("leadflow:auth-required", handler);
     return () => window.removeEventListener("leadflow:auth-required", handler);
   }, []);
