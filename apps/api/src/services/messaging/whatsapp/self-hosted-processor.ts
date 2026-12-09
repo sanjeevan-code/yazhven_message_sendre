@@ -1,7 +1,18 @@
+import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { DelayedError, type Job } from "bullmq";
 import { prisma } from "@leadflow/database";
+import { env } from "../../../config/env.js";
 import { ExperimentalLinkedDeviceAdapter } from "./experimental-linked.adapter.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../../../../../..");
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
+
+function resolveUploadDir(): string {
+  return path.isAbsolute(env.UPLOAD_DIR) ? env.UPLOAD_DIR : path.resolve(REPO_ROOT, env.UPLOAD_DIR);
+}
 
 export interface SelfHostedWaJobData {
   action?: "connect" | "disconnect" | "send";
@@ -225,13 +236,71 @@ export async function executeSelfHostedWaJob(
   }
 
   try {
+    const dbMessageType =
+      type === "image"
+        ? "IMAGE"
+        : type === "video"
+          ? "VIDEO"
+          : type === "document"
+            ? "DOCUMENT"
+            : "TEXT";
+
     let mediaPath: string | undefined;
     let mediaFileName: string | undefined;
-    if (type !== "text" && mediaAssetId) {
-      const asset = await prisma.mediaAsset.findUnique({ where: { id: mediaAssetId } });
+    if (type !== "text") {
+      const asset = mediaAssetId
+        ? await prisma.mediaAsset.findUnique({ where: { id: mediaAssetId } })
+        : null;
       if (asset?.storageKey) {
-        mediaPath = path.resolve(process.cwd(), "apps/api/uploads", path.basename(asset.storageKey));
-        mediaFileName = asset.fileName ?? undefined;
+        const candidatePath = path.resolve(resolveUploadDir(), path.basename(asset.storageKey));
+        try {
+          const stat = fs.statSync(candidatePath);
+          if (stat.isFile() && stat.size > 0 && stat.size <= MAX_MEDIA_BYTES) {
+            fs.accessSync(candidatePath, fs.constants.R_OK);
+            mediaPath = candidatePath;
+            mediaFileName = asset.fileName ?? undefined;
+          }
+        } catch {
+          mediaPath = undefined;
+        }
+      }
+
+      if (!mediaPath) {
+        await prisma.message.upsert({
+          where: { idempotencyKey },
+          update: {
+            status: "FAILED",
+            messageType: dbMessageType,
+            error: "MEDIA_NOT_FOUND",
+            sentAt: null
+          },
+          create: {
+            businessId,
+            channel: "WHATSAPP",
+            messageType: dbMessageType,
+            recipientAddress: to,
+            body: text,
+            status: "FAILED",
+            provider: "experimental-linked-device",
+            idempotencyKey,
+            campaignLeadId,
+            error: "MEDIA_NOT_FOUND",
+            sentAt: null
+          }
+        });
+        if (campaignLeadId) {
+          await prisma.campaignLead.update({
+            where: { id: campaignLeadId },
+            data: { status: "FAILED", error: "MEDIA_NOT_FOUND", retryCount: { increment: 1 } }
+          });
+        }
+        if (campaignId) {
+          await prisma.campaign.update({
+            where: { id: campaignId },
+            data: { failedCount: { increment: 1 } }
+          });
+        }
+        return;
       }
     }
 
@@ -253,6 +322,7 @@ export async function executeSelfHostedWaJob(
       where: { idempotencyKey },
       update: {
         status: finalMessageStatus,
+        messageType: dbMessageType,
         providerMessageId: result.providerMessageId,
         error: finalError,
         sentAt: result.success ? new Date() : null
@@ -260,6 +330,7 @@ export async function executeSelfHostedWaJob(
       create: {
         businessId,
         channel: "WHATSAPP",
+        messageType: dbMessageType,
         recipientAddress: to,
         body: text,
         status: finalMessageStatus,
