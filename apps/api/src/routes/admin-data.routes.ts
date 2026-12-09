@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { prisma } from "@leadflow/database";
+import { LocalMediaStorage } from "../services/storage/local-storage.service.js";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { AppError } from "../lib/error-handler.js";
@@ -580,7 +581,12 @@ export async function adminDataRoutes(app: FastifyInstance): Promise<void> {
         const campaignLeads = (await tx.campaignLead.deleteMany()).count;
         const campaigns = (await tx.campaign.deleteMany()).count;
         const messageTemplates = (await tx.messageTemplate.deleteMany()).count;
+        const mediaRows = await tx.mediaAsset.findMany({ select: { storageKey: true } });
         const mediaAssets = (await tx.mediaAsset.deleteMany()).count;
+        const storage = new LocalMediaStorage();
+        for (const row of mediaRows) {
+          if (row.storageKey) await storage.deleteFile(row.storageKey);
+        }
         const discoveryResults = (await tx.discoveryResult.deleteMany()).count;
         const discoveryJobs = (await tx.discoveryJob.deleteMany()).count;
         const rawDiscoveryRecords = (await tx.rawDiscoveryRecord.deleteMany()).count;
