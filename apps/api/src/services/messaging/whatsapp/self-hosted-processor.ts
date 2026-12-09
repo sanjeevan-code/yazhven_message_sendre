@@ -202,6 +202,42 @@ export async function executeSelfHostedWaJob(
     return;
   }
 
+  // 3b. Indian mobile number check (+91[6-9]xxxxxxxxx)
+  if (!/^\+91[6-9]\d{9}$/.test(to)) {
+    if (campaignLeadId) {
+      await prisma.campaignLead.update({
+        where: { id: campaignLeadId },
+        data: { status: "SKIPPED", error: "NOT_WHATSAPP_CAPABLE" }
+      });
+      return;
+    }
+    throw new Error("NOT_WHATSAPP_CAPABLE: Only Indian mobile numbers (+91[6-9]xxxxxxxxx) are supported");
+  }
+
+  // 3c. Cross-campaign / direct-send 30-day cooldown check
+  const cooldownCutoff = new Date(
+    Date.now() - env.CROSS_CAMPAIGN_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
+  );
+  const recentlyContacted = await prisma.message.findFirst({
+    where: {
+      recipientAddress: to,
+      status: { in: ["SENT", "DELIVERED", "READ"] },
+      createdAt: { gte: cooldownCutoff },
+      ...(campaignLeadId ? { campaignLeadId: { not: campaignLeadId } } : {})
+    },
+    select: { id: true }
+  });
+  if (recentlyContacted) {
+    if (campaignLeadId) {
+      await prisma.campaignLead.update({
+        where: { id: campaignLeadId },
+        data: { status: "SKIPPED", error: "ALREADY_CONTACTED" }
+      });
+      return;
+    }
+    throw new Error("ALREADY_CONTACTED: Recipient was already contacted within the cooldown window");
+  }
+
   // 4. Verify WhatsApp account is CONNECTED before acquiring lock & sending
   const account = await prisma.selfHostedWhatsAppAccount.findUnique({
     where: { id: accountId },
