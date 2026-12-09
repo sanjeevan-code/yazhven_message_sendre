@@ -65,7 +65,6 @@ enum CampaignStatus {
   COMPLETED
   FAILED
   CANCELLED
-  SKIPPED
 }
 
 enum MessageStatus {
