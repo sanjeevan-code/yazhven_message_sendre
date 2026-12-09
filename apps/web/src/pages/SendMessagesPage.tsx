@@ -263,6 +263,9 @@ export function SendMessagesPage() {
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name} {t.language ? `(${t.language})` : ""}
+                    {(t as { mediaAsset?: { fileExists?: boolean } | null }).mediaAsset?.fileExists === false
+                      ? " [File missing]"
+                      : ""}
                   </option>
                 ))}
               </select>
@@ -303,6 +306,13 @@ export function SendMessagesPage() {
             </span>
           </label>
 
+          {(templates.find((t) => t.id === selectedTemplateId) as { mediaAsset?: { fileExists?: boolean } | null } | undefined)
+            ?.mediaAsset?.fileExists === false && (
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              Re-upload this template&apos;s image
+            </div>
+          )}
+
           {error && (
             <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
               {error}
@@ -312,7 +322,15 @@ export function SendMessagesPage() {
           <Button
             type="button"
             onClick={handleSend}
-            disabled={sending || !connectedAccount || !selectedCategory || !selectedTemplateId || !consentConfirmed}
+            disabled={
+              sending ||
+              !connectedAccount ||
+              !selectedCategory ||
+              !selectedTemplateId ||
+              !consentConfirmed ||
+              (templates.find((t) => t.id === selectedTemplateId) as { mediaAsset?: { fileExists?: boolean } | null } | undefined)
+                ?.mediaAsset?.fileExists === false
+            }
           >
             {sending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
             Send

@@ -11,6 +11,7 @@ interface MediaAsset {
   fileName: string;
   mimeType: string;
   url?: string;
+  fileExists?: boolean;
 }
 
 interface TemplateItem {
@@ -271,6 +272,9 @@ export function TemplatesPage() {
                       <span className="text-sm font-medium text-slate-900">{t.name}</span>
                       <Badge variant="secondary">{t.language || "en"}</Badge>
                       {t.mediaAsset && <Badge variant="secondary">{t.mediaAsset.fileName}</Badge>}
+                      {t.mediaAsset?.fileExists === false && (
+                        <Badge className="bg-red-100 text-red-700 border-red-200">File missing</Badge>
+                      )}
                     </div>
                     <p className="text-xs text-slate-600 whitespace-pre-wrap">{t.body}</p>
                   </div>
