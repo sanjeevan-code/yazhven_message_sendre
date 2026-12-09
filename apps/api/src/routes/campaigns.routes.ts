@@ -7,6 +7,7 @@ import { AppError } from "../lib/error-handler.js";
 import { requireAuth } from "../services/auth.service.js";
 import { classifyIndianPhoneCapability, validateAndNormalizePhone } from "../utils/phone.js";
 import { env } from "../config/env.js";
+import { mediaFileExists } from "../services/storage/local-storage.service.js";
 
 async function getRecentlyContactedPhones(
   phones: string[],
@@ -225,7 +226,33 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
       throw new AppError("No valid businesses found for campaign", 400, "NO_LEADS");
     }
 
+    if (input.mediaAssetId) {
+      const asset = await prisma.mediaAsset.findUnique({
+        where: { id: input.mediaAssetId },
+        select: { storageKey: true }
+      });
+      if (!asset || !mediaFileExists(asset.storageKey)) {
+        throw new AppError(
+          "Campaign media file is missing on disk. Re-upload the media before sending.",
+          400,
+          "MEDIA_NOT_FOUND"
+        );
+      }
+    }
+
     if (input.templateId) {
+      const tpl = await prisma.messageTemplate.findUnique({
+        where: { id: input.templateId },
+        include: { mediaAsset: { select: { storageKey: true } } }
+      });
+      if (tpl?.mediaAsset && !mediaFileExists(tpl.mediaAsset.storageKey)) {
+        throw new AppError(
+          "Template media file is missing on disk. Re-upload the media before sending.",
+          400,
+          "MEDIA_NOT_FOUND"
+        );
+      }
+
       const categories = [...new Set(businesses.map((b) => b.category))];
       const existingActive = await prisma.campaign.findFirst({
         where: {
