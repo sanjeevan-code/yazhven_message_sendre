@@ -20,6 +20,7 @@ enum DiscoveryStatus {
   COMPLETED
   FAILED
   CANCELLED
+  SKIPPED
 }
 
 enum SourceType {
@@ -64,6 +65,7 @@ enum CampaignStatus {
   COMPLETED
   FAILED
   CANCELLED
+  SKIPPED
 }
 
 enum MessageStatus {
@@ -75,6 +77,7 @@ enum MessageStatus {
   READ
   FAILED
   CANCELLED
+  SKIPPED
 }
 
 enum FollowUpStatus {
