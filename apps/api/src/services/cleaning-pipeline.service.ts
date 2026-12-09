@@ -254,6 +254,8 @@ export async function runCleaningPipeline(
         });
         persistedId = created.id;
         newSavedCount += 1;
+      } else {
+        continue;
       }
 
       await prisma.leadSource.upsert({
