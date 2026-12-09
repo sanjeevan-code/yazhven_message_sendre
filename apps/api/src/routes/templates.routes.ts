@@ -3,6 +3,7 @@ import { prisma } from "@leadflow/database";
 import { z } from "zod";
 import { extractTemplateVariables, renderTemplate } from "../utils/template.js";
 import { AppError } from "../lib/error-handler.js";
+import { mediaFileExists } from "../services/storage/local-storage.service.js";
 
 const CreateTemplateSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -27,7 +28,14 @@ export async function templatesRoutes(app: FastifyInstance): Promise<void> {
       },
       orderBy: { updatedAt: "desc" }
     });
-    return reply.status(200).send({ templates });
+    return reply.status(200).send({
+      templates: templates.map((t) => ({
+        ...t,
+        mediaAsset: t.mediaAsset
+          ? { ...t.mediaAsset, fileExists: mediaFileExists(t.mediaAsset.storageKey) }
+          : null
+      }))
+    });
   });
 
   app.post("/templates", async (request, reply) => {

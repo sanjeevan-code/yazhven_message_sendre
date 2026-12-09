@@ -5,7 +5,8 @@ import { AppError } from "../lib/error-handler.js";
 import { requireAuth } from "../services/auth.service.js";
 import {
   ALLOWED_MEDIA_MIME_TYPES,
-  LocalMediaStorage
+  LocalMediaStorage,
+  mediaFileExists
 } from "../services/storage/local-storage.service.js";
 
 const RenameMediaSchema = z.object({
@@ -35,7 +36,9 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
       },
       orderBy: { createdAt: "desc" }
     });
-    return reply.status(200).send({ assets });
+    return reply.status(200).send({
+      assets: assets.map((a) => ({ ...a, fileExists: mediaFileExists(a.storageKey) }))
+    });
   });
 
   app.post("/media/upload", { preHandler: [requireAuth] }, async (request, reply) => {

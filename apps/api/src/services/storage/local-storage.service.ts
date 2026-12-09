@@ -136,7 +136,7 @@ export class LocalMediaStorage implements MediaStorageProvider {
 export function mediaFileExists(storageKey: string | null | undefined): boolean {
   if (!storageKey) return false;
   try {
-    const uploadDir = new LocalStorageService().uploadDir;
+    const uploadDir = new LocalMediaStorage().uploadDir;
     const fullPath = path.join(uploadDir, path.basename(storageKey));
     const stat = fsSync.statSync(fullPath);
     return stat.isFile() && stat.size > 0;
