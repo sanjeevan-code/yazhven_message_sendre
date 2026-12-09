@@ -109,7 +109,12 @@ const EnvSchema = z.object({
 });
 
 export function validateEnv(rawEnv: Record<string, string | undefined>) {
-  return EnvSchema.safeParse(rawEnv);
+  const normalizedEnv = {
+    ...rawEnv,
+    WHATSAPP_MOCK_MODE:
+      rawEnv.WHATSAPP_MOCK_MODE ?? (rawEnv.NODE_ENV === "production" ? "false" : "true")
+  };
+  return EnvSchema.safeParse(normalizedEnv);
 }
 
 const parsed = validateEnv(process.env);
