@@ -583,6 +583,25 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
     return;
   }
 
+  const cooldownDays = Number(process.env.CROSS_CAMPAIGN_COOLDOWN_DAYS || "30");
+  const cooldownCutoff = new Date(Date.now() - cooldownDays * 24 * 60 * 60 * 1000);
+  const recentlyContacted = await prisma.message.findFirst({
+    where: {
+      recipientAddress: phone,
+      status: { in: ["SENT", "DELIVERED", "READ"] },
+      createdAt: { gte: cooldownCutoff },
+      campaignLeadId: { not: lead.id }
+    },
+    select: { id: true }
+  });
+  if (recentlyContacted) {
+    await prisma.campaignLead.update({
+      where: { id: lead.id },
+      data: { status: "SKIPPED", error: "ALREADY_CONTACTED" }
+    });
+    return;
+  }
+
   await prisma.campaignLead.update({
     where: { id: lead.id },
     data: { status: "SENDING" }

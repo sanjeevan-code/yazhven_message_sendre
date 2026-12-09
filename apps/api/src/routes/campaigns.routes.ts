@@ -6,6 +6,24 @@ import { renderTemplate } from "../utils/template.js";
 import { AppError } from "../lib/error-handler.js";
 import { requireAuth } from "../services/auth.service.js";
 import { classifyIndianPhoneCapability, validateAndNormalizePhone } from "../utils/phone.js";
+import { env } from "../config/env.js";
+
+async function getRecentlyContactedPhones(
+  phones: string[],
+  cooldownDays = env.CROSS_CAMPAIGN_COOLDOWN_DAYS
+): Promise<Set<string>> {
+  if (phones.length === 0) return new Set();
+  const cutoff = new Date(Date.now() - cooldownDays * 24 * 60 * 60 * 1000);
+  const recent = await prisma.message.findMany({
+    where: {
+      recipientAddress: { in: phones },
+      status: { in: ["SENT", "DELIVERED", "READ"] },
+      createdAt: { gte: cutoff }
+    },
+    select: { recipientAddress: true }
+  });
+  return new Set(recent.map((m) => m.recipientAddress));
+}
 
 const TargetFilterSchema = z.object({
   mode: z
@@ -90,24 +108,33 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
     ]);
 
     const suppressedSet = new Set(suppressions.map((s) => s.value));
+    const candidatePhones = businesses
+      .map((b) => b.phone?.trim())
+      .filter((p): p is string => Boolean(p));
+    const alreadyContactedSet = await getRecentlyContactedPhones(candidatePhones);
+
     let noPhone = 0;
     let landlineCount = 0;
     let suppressedCount = 0;
+    let alreadyContactedCount = 0;
     const optedOutCount = 0;
     const items = businesses.map((b) => {
       const hasPhone = Boolean(b.phone && b.phone.trim().length > 0);
       const norm = hasPhone && b.phone ? validateAndNormalizePhone(b.phone) : null;
       const isWhatsappCapable = Boolean(norm?.valid && norm.capability === "WHATSAPP_CAPABLE");
       const suppressed = Boolean(b.phone && suppressedSet.has(b.phone));
+      const alreadyContacted = Boolean(b.phone && alreadyContactedSet.has(b.phone.trim()));
       if (!hasPhone) noPhone += 1;
       else if (!isWhatsappCapable) landlineCount += 1;
       else if (suppressed) suppressedCount += 1;
-      const eligible = hasPhone && isWhatsappCapable && !suppressed;
+      else if (alreadyContacted) alreadyContactedCount += 1;
+      const eligible = hasPhone && isWhatsappCapable && !suppressed && !alreadyContacted;
       return {
         ...b,
         hasPhone,
         isWhatsappCapable,
         suppressed,
+        alreadyContacted,
         eligible,
         ineligibleReason: !hasPhone
           ? "Missing phone number"
@@ -115,7 +142,9 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
             ? "Landline / non-mobile number"
             : suppressed
               ? "On suppression / opt-out list"
-              : null
+              : alreadyContacted
+                ? "ALREADY_CONTACTED"
+                : null
       };
     });
 
@@ -128,6 +157,7 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
         noPhone,
         landline: landlineCount,
         suppressed: suppressedCount,
+        alreadyContacted: alreadyContactedCount,
         optedOut: optedOutCount,
         filteredByScoreOrWebsite: 0
       }
@@ -195,6 +225,28 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
       throw new AppError("No valid businesses found for campaign", 400, "NO_LEADS");
     }
 
+    if (input.templateId) {
+      const existingActive = await prisma.campaign.findFirst({
+        where: {
+          templateId: input.templateId,
+          status: { in: ["SENDING", "PAUSED"] },
+          name: input.name
+        },
+        select: { id: true, name: true, status: true }
+      });
+      if (existingActive) {
+        throw new AppError(
+          `A campaign "${existingActive.name}" for this category and template is already ${existingActive.status}. Resume or cancel it before creating another.`,
+          409,
+          "DUPLICATE_ACTIVE_CAMPAIGN"
+        );
+      }
+    }
+
+    const alreadyContactedSet = await getRecentlyContactedPhones(
+      businesses.map((b) => b.phone!.trim())
+    );
+
     const userId = (request as { authUser?: { id?: string } }).authUser?.id ?? "system";
     await prisma.business.updateMany({
       where: { id: { in: businesses.map((b) => b.id) } },
@@ -229,6 +281,7 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
         services: "Website Design & Digital Growth"
       });
 
+      const isAlreadyContacted = Boolean(biz.phone && alreadyContactedSet.has(biz.phone.trim()));
       await prisma.campaignLead.create({
         data: {
           campaignId: campaign.id,
@@ -236,7 +289,8 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
           channel: input.channel,
           renderedMessage: rendered.rendered,
           approvalStatus: "PENDING_APPROVAL",
-          status: "PENDING"
+          status: isAlreadyContacted ? "SKIPPED" : "PENDING",
+          error: isAlreadyContacted ? "ALREADY_CONTACTED" : null
         }
       });
     }

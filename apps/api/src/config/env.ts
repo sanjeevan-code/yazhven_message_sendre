@@ -62,7 +62,8 @@ const EnvSchema = z.object({
   ADMIN_EMAIL: z.string().email().default("admin@leadflow.local"),
   ADMIN_PASSWORD: z.string().default("LeadFlowAdmin!2026"),
   USER_EMAIL: z.string().email().default("user@leadflow.local"),
-  USER_PASSWORD: z.string().default("LeadFlowUser!2026")
+  USER_PASSWORD: z.string().default("LeadFlowUser!2026"),
+  CROSS_CAMPAIGN_COOLDOWN_DAYS: z.coerce.number().int().min(1).max(365).default(30)
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV !== "production") return;
 
