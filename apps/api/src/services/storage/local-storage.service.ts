@@ -53,7 +53,7 @@ function matchesMagicBytes(buffer: Buffer, mimeType: string): boolean {
 
 export class LocalMediaStorage implements MediaStorageProvider {
   public readonly name = "local";
-  private readonly uploadDir: string;
+  public readonly uploadDir: string;
 
   constructor(uploadDir?: string) {
     this.uploadDir = path.resolve(process.cwd(), uploadDir ?? env.UPLOAD_DIR);
