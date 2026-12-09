@@ -39,23 +39,22 @@ export function AppLayout() {
   const [waAccount, setWaAccount] = useState<WhatsAppAccountStatus | null>(null);
   const [waModalOpen, setWaModalOpen] = useState(false);
 
-  async function refreshWaStatus(): Promise<boolean> {
+  async function refreshWaStatus(): Promise<void> {
     if (!authUser) {
       setWaAccount(null);
-      return false;
+      return;
     }
     if (waAccount?.id) {
       const res = await api.get(`/self-hosted-whatsapp/accounts/${waAccount.id}/status`);
       const acc = res.data?.account ?? res.data;
       if (acc?.id) {
         setWaAccount(acc);
-        return true;
+        return;
       }
     }
     const listRes = await api.get("/self-hosted-whatsapp/accounts");
     const first = listRes.data?.accounts?.[0] ?? null;
     setWaAccount(first);
-    return true;
   }
 
   useEffect(() => {
