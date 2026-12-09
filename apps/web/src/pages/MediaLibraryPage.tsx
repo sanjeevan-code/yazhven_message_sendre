@@ -207,16 +207,21 @@ export function MediaLibraryPage() {
                         {asset.sizeBytes ? `${Math.round(asset.sizeBytes / 1024)} KB` : "External"}
                       </p>
                     </div>
-                    <Badge variant="secondary">
-                      {asset.type === "IMAGE" ? (
-                        <ImageIcon className="h-3 w-3 mr-1" />
-                      ) : asset.type === "VIDEO" ? (
-                        <Film className="h-3 w-3 mr-1" />
-                      ) : (
-                        <FileText className="h-3 w-3 mr-1" />
+                    <div className="flex items-center gap-1.5">
+                      {asset.fileExists === false && (
+                        <Badge className="bg-red-100 text-red-700 border-red-200">File missing</Badge>
                       )}
-                      {asset.type}
-                    </Badge>
+                      <Badge variant="secondary">
+                        {asset.type === "IMAGE" ? (
+                          <ImageIcon className="h-3 w-3 mr-1" />
+                        ) : asset.type === "VIDEO" ? (
+                          <Film className="h-3 w-3 mr-1" />
+                        ) : (
+                          <FileText className="h-3 w-3 mr-1" />
+                        )}
+                        {asset.type}
+                      </Badge>
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                     <Button variant="outline" size="sm" onClick={() => handleRename(asset)}>
