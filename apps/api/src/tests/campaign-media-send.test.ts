@@ -25,6 +25,8 @@ describe("Campaign media sending via self-hosted WhatsApp", () => {
     env.UPLOAD_DIR = tmpDir;
     vi.spyOn(prisma.message, "findUnique").mockResolvedValue(null);
     vi.spyOn(prisma.campaign, "findUnique").mockResolvedValue({ status: "RUNNING" } as never);
+    vi.spyOn(prisma.business, "findUnique").mockResolvedValue({ whatsappOptIn: true } as never);
+    vi.spyOn(prisma.suppression, "findUnique").mockResolvedValue(null);
   });
 
   it("sends image with caption and stores messageType=IMAGE", async () => {
