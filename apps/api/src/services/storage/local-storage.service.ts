@@ -107,6 +107,10 @@ export class LocalMediaStorage implements MediaStorageProvider {
     const fullPath = path.join(this.uploadDir, storageKey);
 
     await fs.writeFile(fullPath, params.buffer);
+    const stat = await fs.stat(fullPath);
+    if (!stat.isFile() || stat.size !== params.buffer.length) {
+      throw new AppError("Failed to verify uploaded media file on disk", 500, "UPLOAD_VERIFY_FAILED");
+    }
 
     return {
       storageKey,
@@ -125,5 +129,17 @@ export class LocalMediaStorage implements MediaStorageProvider {
     } catch {
       // Ignore if already deleted on disk
     }
+  }
+}
+
+export function mediaFileExists(storageKey: string | null | undefined): boolean {
+  if (!storageKey) return false;
+  try {
+    const uploadDir = new LocalStorageService().uploadDir;
+    const fullPath = path.join(uploadDir, path.basename(storageKey));
+    const stat = fsSync.statSync(fullPath);
+    return stat.isFile() && stat.size > 0;
+  } catch {
+    return false;
   }
 }
