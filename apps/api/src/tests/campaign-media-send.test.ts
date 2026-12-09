@@ -23,6 +23,7 @@ describe("Campaign media sending via self-hosted WhatsApp", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     env.UPLOAD_DIR = tmpDir;
+    vi.spyOn(prisma.message, "findUnique").mockResolvedValue(null);
   });
 
   it("sends image with caption and stores messageType=IMAGE", async () => {
