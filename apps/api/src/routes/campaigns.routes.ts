@@ -289,7 +289,7 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
           channel: input.channel,
           renderedMessage: rendered.rendered,
           approvalStatus: "PENDING_APPROVAL",
-          status: isAlreadyContacted ? "SKIPPED" : "PENDING",
+          status: isAlreadyContacted ? "CANCELLED" : "PENDING",
           error: isAlreadyContacted ? "ALREADY_CONTACTED" : null
         }
       });

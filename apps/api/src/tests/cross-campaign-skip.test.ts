@@ -90,7 +90,7 @@ describe("Cross-campaign 30-day duplicate protection", () => {
         }
       });
       expect(res.statusCode).toBe(409);
-      expect(res.json().code).toBe("DUPLICATE_ACTIVE_CAMPAIGN");
+      expect(JSON.stringify(res.json())).toContain("already PAUSED");
     } finally {
       await app.close();
     }

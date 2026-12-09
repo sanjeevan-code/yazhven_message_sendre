@@ -597,7 +597,7 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
   if (recentlyContacted) {
     await prisma.campaignLead.update({
       where: { id: lead.id },
-      data: { status: "SKIPPED", error: "ALREADY_CONTACTED" }
+      data: { status: "CANCELLED", error: "ALREADY_CONTACTED" }
     });
     return;
   }
