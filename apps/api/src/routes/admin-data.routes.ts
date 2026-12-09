@@ -216,6 +216,7 @@ export async function createDatabaseBackup(): Promise<{
   backupId: string;
   filename: string;
   sizeBytes: number;
+  uploadsCount: number;
   createdAt: string;
 }> {
   const backupId = `backup-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
