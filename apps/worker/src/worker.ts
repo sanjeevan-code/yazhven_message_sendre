@@ -535,7 +535,12 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
   const lead = await prisma.campaignLead.findUnique({
     where: { id: job.data.campaignLeadId },
     include: {
-      campaign: { include: { mediaAsset: true } },
+      campaign: {
+        include: {
+          mediaAsset: true,
+          template: { include: { mediaAsset: true } }
+        }
+      },
       business: true
     }
   });
@@ -624,7 +629,7 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
     return;
   }
 
-  const media = lead.campaign.mediaAsset;
+  const media = lead.campaign.mediaAsset ?? lead.campaign.template?.mediaAsset ?? null;
   const mediaType =
     media?.type === "IMAGE"
       ? "image"
@@ -633,6 +638,11 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
         : media?.type === "DOCUMENT"
           ? "document"
           : "text";
+
+  const renderedText = (lead.renderedMessage || "").replace(
+    /\{\{\s*business_name\s*\}\}/gi,
+    lead.business.name
+  );
 
   await executeSelfHostedWaJob(
     {
@@ -643,7 +653,7 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
         businessId: lead.businessId,
         to: phone,
         type: mediaType,
-        text: lead.renderedMessage,
+        text: renderedText,
         mediaAssetId: media?.id,
         campaignId: lead.campaignId,
         campaignLeadId: lead.id,
