@@ -223,7 +223,7 @@ export async function runCleaningPipeline(
             }
           });
         }
-      } else {
+      } else if (biz.phone && biz.phone.trim().length > 0) {
         const created = await prisma.business.create({
           data: {
             name: biz.name,
