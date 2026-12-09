@@ -458,6 +458,7 @@ model Message {
   campaignLeadId    String?
   businessId        String?
   channel           OutreachChannel @default(WHATSAPP)
+  messageType       String          @default("TEXT")
   recipientAddress  String
   subject           String?
   body              String
