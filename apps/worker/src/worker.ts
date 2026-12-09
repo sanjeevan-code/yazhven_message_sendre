@@ -597,7 +597,7 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
   if (recentlyContacted) {
     await prisma.campaignLead.update({
       where: { id: lead.id },
-      data: { status: "CANCELLED", error: "ALREADY_CONTACTED" }
+      data: { status: "SKIPPED", error: "ALREADY_CONTACTED" }
     });
     return;
   }
@@ -610,7 +610,7 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
   if (!/^\+91[6-9]\d{9}$/.test(phone)) {
     await prisma.campaignLead.update({
       where: { id: lead.id },
-      data: { status: "CANCELLED", error: "NOT_WHATSAPP_CAPABLE" }
+      data: { status: "SKIPPED", error: "NOT_WHATSAPP_CAPABLE" }
     });
     return;
   }

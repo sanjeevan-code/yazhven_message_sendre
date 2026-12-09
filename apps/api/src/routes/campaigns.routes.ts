@@ -226,11 +226,12 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
     }
 
     if (input.templateId) {
+      const categories = [...new Set(businesses.map((b) => b.category))];
       const existingActive = await prisma.campaign.findFirst({
         where: {
           templateId: input.templateId,
           status: { in: ["SENDING", "PAUSED"] },
-          name: input.name
+          leads: { some: { business: { category: { in: categories } } } }
         },
         select: { id: true, name: true, status: true }
       });
@@ -289,7 +290,7 @@ export async function campaignsRoutes(app: FastifyInstance): Promise<void> {
           channel: input.channel,
           renderedMessage: rendered.rendered,
           approvalStatus: "PENDING_APPROVAL",
-          status: isAlreadyContacted ? "CANCELLED" : "PENDING",
+          status: isAlreadyContacted ? "SKIPPED" : "PENDING",
           error: isAlreadyContacted ? "ALREADY_CONTACTED" : null
         }
       });
