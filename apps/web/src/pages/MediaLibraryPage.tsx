@@ -15,6 +15,7 @@ export interface MediaAssetRecord {
   fileName: string | null;
   mimeType: string | null;
   sizeBytes: number | null;
+  fileExists?: boolean;
   createdAt: string;
 }
 
