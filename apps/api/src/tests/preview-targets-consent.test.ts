@@ -13,6 +13,7 @@ vi.mock("../services/auth.service.js", () => ({
 describe("preview-targets and bulk consent", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(prisma.message, "findMany").mockResolvedValue([] as never);
   });
 
   it("counts businesses with valid phone and not suppressed even when whatsappOptIn is false, and returns breakdown", async () => {

@@ -8,6 +8,7 @@ import { createTestAuthHeader } from "./helpers/auth.helper.js";
 describe("P1 – WhatsApp Worker Reliability, Unified Campaigns, CRM & Dashboard", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(prisma.message, "findFirst").mockResolvedValue(null);
   });
 
   it("1. delays job via DelayedError on Redis account lock contention without consuming retries", async () => {
