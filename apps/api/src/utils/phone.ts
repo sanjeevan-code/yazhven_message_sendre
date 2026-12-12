@@ -1,5 +1,7 @@
 import { parsePhoneNumberWithError, type CountryCode } from "libphonenumber-js";
 
+import { parsePhoneNumberFromString } from "libphonenumber-js";
+
 export type PhoneCapability = "WHATSAPP_CAPABLE" | "LANDLINE";
 
 export interface PhoneValidationResult {

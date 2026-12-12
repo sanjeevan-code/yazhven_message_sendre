@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { prisma } from "@leadflow/database";
 import { buildApp } from "../app.js";
 import { signAuthToken } from "../services/auth.service.js";
 import {
