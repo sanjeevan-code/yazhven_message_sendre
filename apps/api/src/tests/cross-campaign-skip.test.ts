@@ -68,6 +68,10 @@ describe("Cross-campaign 30-day duplicate protection", () => {
         whatsappOptIn: true
       }
     ] as never);
+    vi.spyOn(prisma.messageTemplate, "findUnique").mockResolvedValue({
+      id: "tpl-1",
+      mediaAsset: null
+    } as never);
     vi.spyOn(prisma.campaign, "findFirst").mockResolvedValue({
       id: "camp-existing",
       name: "Cafe - proper template",
