@@ -12,6 +12,8 @@ const publicDnsLookup = async () => [{ address: "93.184.216.34", family: 4 }];
 describe("P6.1 AI Website Auditor", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(prisma.aIGenerationLog, "findMany").mockResolvedValue([] as never);
+    vi.spyOn(prisma.aIGenerationLog, "create").mockResolvedValue({} as never);
   });
 
   it("blocks private, reserved, localhost, and cloud metadata IPs", async () => {
