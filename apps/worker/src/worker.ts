@@ -607,7 +607,7 @@ async function processCampaignSendJob(job: Job<{ campaignLeadId: string }>): Pro
     data: { status: "SENDING" }
   });
 
-  if (!/^\+91[6-9]\d{9}$/.test(phone)) {
+  if (!/^\+[1-9]\d{7,14}$/.test(phone) || (phone.startsWith("+91") && !/^\+91[6-9]\d{9}$/.test(phone))) {
     await prisma.campaignLead.update({
       where: { id: lead.id },
       data: { status: "SKIPPED", error: "NOT_WHATSAPP_CAPABLE" }

@@ -202,8 +202,8 @@ export async function executeSelfHostedWaJob(
     return;
   }
 
-  // 3b. Indian mobile number check (+91[6-9]xxxxxxxxx)
-  if (!/^\+91[6-9]\d{9}$/.test(to)) {
+  // 3b. Valid WhatsApp-capable E.164 number check
+  if (!/^\+[1-9]\d{7,14}$/.test(to) || (to.startsWith("+91") && !/^\+91[6-9]\d{9}$/.test(to))) {
     if (campaignLeadId) {
       await prisma.campaignLead.update({
         where: { id: campaignLeadId },

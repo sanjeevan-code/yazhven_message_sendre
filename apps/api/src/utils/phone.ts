@@ -16,6 +16,13 @@ export function classifyIndianPhoneCapability(normalizedPhone?: string): PhoneCa
   if (/^\+91[6-9]\d{9}$/.test(normalizedPhone)) {
     return "WHATSAPP_CAPABLE";
   }
+  if (normalizedPhone.startsWith("+91")) {
+    return "LANDLINE";
+  }
+  const parsed = parsePhoneNumberFromString(normalizedPhone);
+  if (parsed?.isValid() && parsed.getType() !== "FIXED_LINE") {
+    return "WHATSAPP_CAPABLE";
+  }
   return "LANDLINE";
 }
 
