@@ -44,6 +44,7 @@ describe("preview-targets and bulk consent", () => {
       noPhone: 1,
       landline: 0,
       suppressed: 1,
+      alreadyContacted: 0,
       optedOut: 0,
       filteredByScoreOrWebsite: 0
     });
